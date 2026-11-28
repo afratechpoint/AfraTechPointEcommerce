@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
 import { authenticatedFetch } from "@/lib/api-helper";
 import CancelOrderModal from "@/components/admin/CancelOrderModal";
+import { extractOrderCustomFields, toSafeExternalUrl } from "@/lib/order-custom-fields";
 
 export interface VirtualOrderItem {
   productId?: string;
@@ -18,6 +19,7 @@ export interface VirtualOrderItem {
   variantName?: string | null;
   productKind?: string;
   virtualType?: "social" | "account" | "license" | "software" | string | null;
+  customFieldAnswers?: { label: string; value: string }[];
 }
 
 export interface VirtualDeliveryEntry {
@@ -314,7 +316,7 @@ export default function VirtualOrderFulfillPanel({
     );
   };
 
-  const hasCustomFields = Boolean(order.fulfillment?.customFields?.length);
+  const submittedDetails = extractOrderCustomFields(order);
 
   return (
     <div className="space-y-4">
@@ -349,6 +351,105 @@ export default function VirtualOrderFulfillPanel({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Customer Submitted Details (Custom Fields / Target URL) — ALWAYS visible ── */}
+      {submittedDetails.hasAny && (
+        <div className="bg-white rounded-2xl border-2 border-gray-900/15 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-gray-900">Customer Submitted Details</h3>
+            <span className="px-2.5 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-semibold">
+              Required Info
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {submittedDetails.targetUrl && (() => {
+              const safeHref = toSafeExternalUrl(submittedDetails.targetUrl);
+              return (
+                <div className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-gray-500 block">
+                      Target Page / Profile URL
+                    </span>
+                    {safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-blue-700 hover:underline break-all inline-flex items-center gap-1 mt-0.5"
+                      >
+                        {submittedDetails.targetUrl} <ExternalLink size={12} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-bold text-gray-900 break-all mt-0.5 block">
+                        {submittedDetails.targetUrl}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyHelper(submittedDetails.targetUrl, "Link")}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-black hover:border-black inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 transition-colors"
+                    title="Copy Link"
+                  >
+                    <Copy size={12} /> Copy
+                  </button>
+                </div>
+              );
+            })()}
+
+            {submittedDetails.customFields.map((f, i) => {
+              const safeHref = toSafeExternalUrl(f.value);
+              return (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-semibold text-gray-500">{f.label}</span>
+                      {f.product && (order.items?.length ?? 0) > 1 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-200/70 text-gray-600 font-medium">
+                          {f.product}
+                        </span>
+                      )}
+                    </div>
+                    {safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-blue-700 hover:underline break-all inline-flex items-center gap-1 mt-0.5"
+                      >
+                        {f.value} <ExternalLink size={12} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-bold text-gray-900 break-all mt-0.5 block">
+                        {f.value}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyHelper(f.value, f.label)}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-black hover:border-black inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 transition-colors"
+                    title={`Copy ${f.label}`}
+                  >
+                    <Copy size={12} /> Copy
+                  </button>
+                </div>
+              );
+            })}
+
+            {submittedDetails.notes && (
+              <div className="bg-amber-50/60 border border-amber-200/70 rounded-xl px-3.5 py-2.5 text-xs">
+                <span className="text-[11px] font-semibold text-amber-800 block">Customer Note</span>
+                <p className="text-amber-950 mt-0.5 break-words">{submittedDetails.notes}</p>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -557,73 +658,6 @@ export default function VirtualOrderFulfillPanel({
         {/* 1. SOCIAL GROWTH */}
         {primaryType === "social" && (
           <div className="space-y-3.5">
-            {(order.fulfillment?.targetUrl || hasCustomFields || order.fulfillment?.notes) && (
-              <div className="space-y-2">
-                {order.fulfillment?.targetUrl && (
-                  <div className="flex items-center justify-between gap-2 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-100">
-                    {/^https?:\/\//i.test(order.fulfillment.targetUrl) ? (
-                      <a
-                        href={order.fulfillment.targetUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-semibold text-gray-900 hover:underline break-all inline-flex items-center gap-1.5"
-                      >
-                        {order.fulfillment.targetUrl} <ExternalLink size={12} className="shrink-0" />
-                      </a>
-                    ) : (
-                      <span className="text-xs font-semibold text-gray-900 break-all">
-                        {order.fulfillment.targetUrl}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => copyHelper(order.fulfillment!.targetUrl!, "Link")}
-                      className="text-gray-400 hover:text-black cursor-pointer shrink-0"
-                    >
-                      <Copy size={14} />
-                    </button>
-                  </div>
-                )}
-
-                {hasCustomFields &&
-                  order.fulfillment!.customFields!.map((f, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-100 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <span className="text-[11px] text-gray-400 block">{f.label}</span>
-                        {/^https?:\/\//i.test(f.value) ? (
-                          <a
-                            href={f.value}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold text-gray-900 hover:underline break-all inline-flex items-center gap-1 mt-0.5"
-                          >
-                            {f.value} <ExternalLink size={11} />
-                          </a>
-                        ) : (
-                          <span className="font-semibold text-gray-900 break-all mt-0.5 block">
-                            {f.value}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copyHelper(f.value, f.label)}
-                        className="text-gray-400 hover:text-black cursor-pointer shrink-0"
-                      >
-                        <Copy size={14} />
-                      </button>
-                    </div>
-                  ))}
-
-                {order.fulfillment?.notes && (
-                  <p className="text-xs text-gray-500">Note: {order.fulfillment.notes}</p>
-                )}
-              </div>
-            )}
-
             <input
               value={socialNote}
               onChange={(e) => setSocialNote(e.target.value)}

@@ -149,6 +149,16 @@ export default function CartPage() {
                             {item.variantName && (
                               <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">{item.variantName}</p>
                             )}
+                            {item.customFieldAnswers && item.customFieldAnswers.length > 0 && (
+                              <div className="mt-1.5 space-y-0.5">
+                                {item.customFieldAnswers.map((ans, idx) => (
+                                  <p key={idx} className="text-[11px] text-gray-600 truncate">
+                                    <span className="font-semibold text-gray-500">{ans.label}:</span>{" "}
+                                    <span className="font-semibold text-gray-900">{ans.value}</span>
+                                  </p>
+                                ))}
+                              </div>
+                            )}
                             <p className="text-[11px] font-bold text-gray-500 mt-1 md:hidden">
                               {settings?.currencySymbol || '$'}{item.price.toFixed(0)}
                             </p>

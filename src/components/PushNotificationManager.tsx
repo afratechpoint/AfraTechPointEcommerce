@@ -70,19 +70,8 @@ export default function PushNotificationManager() {
 
     if (
       process.env.NODE_ENV !== "production" &&
-      typeof window !== "undefined" &&
-      "serviceWorker" in navigator
+      typeof window !== "undefined"
     ) {
-      navigator.serviceWorker
-        .getRegistrations()
-        .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
-        .catch(() => {});
-      if ("caches" in window) {
-        caches
-          .keys()
-          .then((keys) => keys.forEach((k) => caches.delete(k).catch(() => {})))
-          .catch(() => {});
-      }
       return;
     }
 
@@ -103,9 +92,10 @@ export default function PushNotificationManager() {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") return;
 
+        // Use dedicated Firebase Cloud Messaging scope so it never overwrites the Storefront (`/`) or Admin (`/admin`) PWA Service Workers
         const registration = await navigator.serviceWorker.register(
           "/firebase-messaging-sw.js",
-          { scope: "/" }
+          { scope: "/firebase-cloud-messaging-push-scope" }
         );
         await registration.update();
 

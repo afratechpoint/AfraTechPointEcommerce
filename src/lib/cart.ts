@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-interface CartItem {
+export interface CartCustomFieldAnswer {
+  label: string;
+  value: string;
+}
+
+export interface CartItem {
   id: string;
   name: string;
   price: number;
@@ -10,12 +15,17 @@ interface CartItem {
   variantName?: string;
   productKind?: "physical" | "virtual";
   virtualType?: "social" | "account" | "license" | "software";
-  customFieldAnswers?: { label: string; value: string }[];
+  customFieldAnswers?: CartCustomFieldAnswer[];
 }
 
 interface CartStore {
   items: CartItem[];
   addItem: (product: CartItem) => void;
+  updateCustomFieldAnswers: (
+    id: string,
+    variantName: string | undefined,
+    answers: CartCustomFieldAnswer[]
+  ) => void;
   removeItem: (id: string, variantName?: string) => void;
   updateQuantity: (id: string, variantName: string | undefined, quantity: number) => void;
   syncCatalog: (products: any[]) => void;
@@ -29,14 +39,36 @@ export const useCart = create<CartStore>()(
       addItem: (product) => set((state) => {
         const existing = state.items.find((i) => i.id === product.id && i.variantName === product.variantName);
         if (existing) {
+          const addQty = Math.max(1, product.quantity || 1);
+          const nextAnswers =
+            product.customFieldAnswers && product.customFieldAnswers.length > 0
+              ? product.customFieldAnswers
+              : existing.customFieldAnswers;
           return {
-            items: state.items.map((i) => 
-              (i.id === product.id && i.variantName === product.variantName) ? { ...i, quantity: i.quantity + 1, price: product.price } : i
+            items: state.items.map((i) =>
+              i.id === product.id && i.variantName === product.variantName
+                ? {
+                    ...i,
+                    quantity: i.quantity + addQty,
+                    price: product.price,
+                    productKind: product.productKind ?? i.productKind,
+                    virtualType: product.virtualType ?? i.virtualType,
+                    customFieldAnswers: nextAnswers,
+                  }
+                : i
             ),
           };
         }
-        return { items: [...state.items, { ...product, quantity: product.quantity || 1 }] };
+        return { items: [...state.items, { ...product, quantity: Math.max(1, product.quantity || 1) }] };
       }),
+      updateCustomFieldAnswers: (id, variantName, answers) =>
+        set((state) => ({
+          items: state.items.map((i) =>
+            i.id === id && i.variantName === variantName
+              ? { ...i, customFieldAnswers: answers }
+              : i
+          ),
+        })),
       removeItem: (id, variantName) => set((state) => ({
         items: state.items.filter((i) => !(i.id === id && i.variantName === variantName)),
       })),
@@ -66,9 +98,24 @@ export const useCart = create<CartStore>()(
                 livePrice = v.salePrice ?? v.regularPrice ?? livePrice;
               }
             }
-            if (livePrice !== item.price || p.name !== item.name || (p.image && p.image !== item.image)) {
+            const nextKind = p.productKind || item.productKind;
+            const nextVirtualType = p.virtualType ?? item.virtualType;
+            if (
+              livePrice !== item.price ||
+              p.name !== item.name ||
+              (p.image && p.image !== item.image) ||
+              nextKind !== item.productKind ||
+              nextVirtualType !== item.virtualType
+            ) {
               changed = true;
-              return { ...item, price: livePrice, name: p.name, image: p.image || item.image };
+              return {
+                ...item,
+                price: livePrice,
+                name: p.name,
+                image: p.image || item.image,
+                productKind: nextKind,
+                virtualType: nextVirtualType,
+              };
             }
             return item;
           });

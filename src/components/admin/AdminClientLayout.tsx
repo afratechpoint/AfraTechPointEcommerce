@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import PremiumLoader from "@/components/PremiumLoader";
 import PushNotificationManager from "@/components/PushNotificationManager";
+import { PwaInstallPrompt, PwaInstallButton } from "@/components/PwaInstallPrompt";
 import AdminSpellChecker from "./AdminSpellChecker";
 import { subscribeToAllOrders } from "@/lib/firebase/firestore";
 import { authenticatedFetch } from "@/lib/api-helper";
@@ -273,13 +274,16 @@ export default function AdminClientLayout({
             })}
           </nav>
 
-          <Link 
-            href="/" 
-            className="flex items-center gap-3 px-3 py-3 text-gray-500 hover:text-black transition-all text-xs font-bold mt-auto border-t border-gray-50"
-          >
-            <ArrowLeft size={16} />
-            Back to Site
-          </Link>
+          <div className="mt-auto pt-3 border-t border-gray-100 space-y-2">
+            <PwaInstallButton app="admin" variant="sidebar" />
+            <Link
+              href="/"
+              className="flex items-center gap-3 px-3 py-2.5 text-gray-500 hover:text-black transition-all text-xs font-bold rounded-xl hover:bg-gray-50"
+            >
+              <ArrowLeft size={16} />
+              Back to Site
+            </Link>
+          </div>
         </aside>
 
         {/* Main Content Area */}
@@ -299,6 +303,7 @@ export default function AdminClientLayout({
       </div>
       <PushNotificationManager />
       <AdminSpellChecker />
+      <PwaInstallPrompt app="admin" />
     </div>
   );
 }

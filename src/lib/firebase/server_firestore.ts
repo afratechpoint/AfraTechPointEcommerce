@@ -135,7 +135,12 @@ export class OrderBusinessError extends Error {
  * Firestore ACID transactions and local test/fallback atomic locks.
  */
 export function computeAtomicOrderCheckout(params: {
-  requestedItems: Array<{ productId: string; quantity: number; variantName?: string | null }>;
+  requestedItems: Array<{
+    productId: string;
+    quantity: number;
+    variantName?: string | null;
+    customFieldAnswers?: Array<{ label: string; value: string }>;
+  }>;
   productDocsMap: Map<string, any>;
   settings: any;
   userId: string;
@@ -222,6 +227,15 @@ export function computeAtomicOrderCheckout(params: {
 
     calculatedSubtotal += unitPrice * quantity;
 
+    const cleanCustomAnswers = Array.isArray(item.customFieldAnswers)
+      ? item.customFieldAnswers
+          .map((a) => ({
+            label: String(a?.label || "").trim().slice(0, 120),
+            value: String(a?.value || "").trim().slice(0, 1000),
+          }))
+          .filter((a) => a.label && a.value)
+      : [];
+
     return {
       productId: product.id,
       name: String(product.name || "Product"),
@@ -231,6 +245,7 @@ export function computeAtomicOrderCheckout(params: {
       variantName: resolvedVariantName,
       productKind: kind,
       virtualType: product.virtualType || null,
+      ...(cleanCustomAnswers.length > 0 ? { customFieldAnswers: cleanCustomAnswers } : {}),
     };
   });
 
@@ -532,6 +547,42 @@ export function computeAtomicOrderCheckout(params: {
         accountUsed: String(payment.accountUsed || "").trim(),
       };
 
+  // Consolidate submitted custom fields from both `fulfillment.customFields` and item-level `customFieldAnswers`
+  const mergedCustomFields: Array<{ product?: string; label: string; value: string }> = [];
+  const seenCustomField = new Set<string>();
+  const addCustomField = (entry: { product?: string; label?: string; value?: string }) => {
+    const label = String(entry?.label || "").trim().slice(0, 120);
+    const value = String(entry?.value || "").trim().slice(0, 1000);
+    if (!label || !value) return;
+    const product = entry?.product ? String(entry.product).trim().slice(0, 200) : undefined;
+    const key = `${(product || "").toLowerCase()}::${label.toLowerCase()}::${value}`;
+    if (seenCustomField.has(key)) return;
+    seenCustomField.add(key);
+    mergedCustomFields.push(product ? { product, label, value } : { label, value });
+  };
+
+  if (Array.isArray(fulfillment?.customFields)) {
+    for (const f of fulfillment.customFields) {
+      addCustomField(f);
+    }
+  }
+  for (const vItem of validatedItems) {
+    if (Array.isArray((vItem as any).customFieldAnswers)) {
+      for (const a of (vItem as any).customFieldAnswers) {
+        addCustomField({ product: vItem.name, label: a.label, value: a.value });
+      }
+    }
+  }
+
+  const normalizedFulfillment =
+    fulfillment?.targetUrl || fulfillment?.notes || mergedCustomFields.length > 0
+      ? stripUndefinedDeep({
+          targetUrl: fulfillment?.targetUrl ? String(fulfillment.targetUrl).trim() : undefined,
+          notes: fulfillment?.notes ? String(fulfillment.notes).trim() : undefined,
+          customFields: mergedCustomFields.length > 0 ? mergedCustomFields : undefined,
+        })
+      : null;
+
   // Trusted server-controlled initial statuses ONLY — client cannot forge `confirmed` or `delivered`
   const orderRecord = stripUndefinedDeep({
     userId,
@@ -558,7 +609,7 @@ export function computeAtomicOrderCheckout(params: {
     hasVirtual,
     stockDeducted: true,
     stockRestored: false,
-    fulfillment: fulfillment || null,
+    fulfillment: normalizedFulfillment,
     deliveries,
     paymentStatus: isCodOrder ? "pending_cod" : "pending",
     orderStatus: "pending",
@@ -578,7 +629,12 @@ export function computeAtomicOrderCheckout(params: {
  * single Firestore ACID transaction.
  */
 export async function placeOrderTransactionInFirestore(params: {
-  requestedItems: Array<{ productId: string; quantity: number; variantName?: string | null }>;
+  requestedItems: Array<{
+    productId: string;
+    quantity: number;
+    variantName?: string | null;
+    customFieldAnswers?: Array<{ label: string; value: string }>;
+  }>;
   settings: any;
   userId: string;
   userEmail: string;

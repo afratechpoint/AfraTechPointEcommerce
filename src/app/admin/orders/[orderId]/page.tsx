@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { getAuth } from "firebase/auth";
 import { copyText } from "@/lib/clipboard";
 import { useRealtime } from "@/lib/realtime-client";
+import { extractOrderCustomFields, toSafeExternalUrl } from "@/lib/order-custom-fields";
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   try {
@@ -51,7 +52,17 @@ interface Order {
   courierTrackingCode?: string;
   courierConsignmentId?: string | number;
   courierStatus?: string;
-  items: { name: string; price: number; quantity: number; image?: string; variantName?: string; productId?: string; productKind?: string; virtualType?: string }[];
+  items: {
+    name: string;
+    price: number;
+    quantity: number;
+    image?: string;
+    variantName?: string;
+    productId?: string;
+    productKind?: string;
+    virtualType?: string;
+    customFieldAnswers?: { label: string; value: string }[];
+  }[];
   hasPhysical?: boolean;
   fulfillment?: { targetUrl?: string; notes?: string; customFields?: { product?: string; label: string; value: string }[] } | null;
   deliveries?: { productId: string; type: string; value: string; password?: string; note?: string; revealed?: boolean }[];
@@ -414,6 +425,8 @@ export default function AdminOrderDetailPage() {
     showToast(ok ? `${label} copied!` : "Couldn't access clipboard.", ok);
   };
 
+  const submittedDetails = extractOrderCustomFields(order);
+
   /* ══════════════════════════════════════════════════════════════════════════
      CLEAN MINIMALIST VIRTUAL ORDER VIEW
      ══════════════════════════════════════════════════════════════════════════ */
@@ -500,6 +513,30 @@ export default function AdminOrderDetailPage() {
                       <p className="text-xs text-gray-500 mt-0.5">
                         {showVar ? `${item.variantName} · ` : ""}Qty {item.quantity}
                       </p>
+                      {item.customFieldAnswers && item.customFieldAnswers.length > 0 && (
+                        <div className="mt-1.5 space-y-1">
+                          {item.customFieldAnswers.map((cf, cfIdx) => {
+                            const safeHref = toSafeExternalUrl(cf.value);
+                            return (
+                              <div key={cfIdx} className="text-xs text-gray-600 break-all">
+                                <span className="font-semibold text-gray-400">{cf.label}:</span>{" "}
+                                {safeHref ? (
+                                  <a
+                                    href={safeHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold text-blue-700 hover:underline inline-flex items-center gap-1"
+                                  >
+                                    {cf.value} <ExternalLink size={11} className="shrink-0" />
+                                  </a>
+                                ) : (
+                                  <span className="font-semibold text-gray-900">{cf.value}</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                     <p className="text-sm font-bold text-gray-900 shrink-0">
                       {currency}
@@ -687,6 +724,30 @@ export default function AdminOrderDetailPage() {
                   Qty: {item.quantity} × {currency}
                   {item.price.toFixed(2)}
                 </p>
+                {item.customFieldAnswers && item.customFieldAnswers.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    {item.customFieldAnswers.map((cf, cfIdx) => {
+                      const safeHref = toSafeExternalUrl(cf.value);
+                      return (
+                        <div key={cfIdx} className="text-xs text-gray-600 break-all">
+                          <span className="font-semibold text-gray-500">{cf.label}:</span>{" "}
+                          {safeHref ? (
+                            <a
+                              href={safeHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-blue-700 hover:underline inline-flex items-center gap-1"
+                            >
+                              {cf.value} <ExternalLink size={11} className="shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="font-semibold text-gray-900">{cf.value}</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <p className="text-sm font-bold text-gray-900 shrink-0">
                 {currency}
@@ -726,6 +787,103 @@ export default function AdminOrderDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Customer Submitted Custom Fields (Mixed / Physical+Virtual Orders) */}
+      {submittedDetails.hasAny && (
+        <div className="bg-white rounded-2xl border-2 border-gray-900/15 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Link2 size={16} className="text-violet-600" />
+              <h3 className="font-bold text-gray-900 text-sm">Customer Submitted Details</h3>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-semibold">
+              Custom Fields
+            </span>
+          </div>
+          <div className="space-y-2">
+            {submittedDetails.targetUrl && (() => {
+              const safeHref = toSafeExternalUrl(submittedDetails.targetUrl);
+              return (
+                <div className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-gray-500 block">
+                      Target Page / Profile URL
+                    </span>
+                    {safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-blue-700 hover:underline break-all inline-flex items-center gap-1 mt-0.5"
+                      >
+                        {submittedDetails.targetUrl} <ExternalLink size={12} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-bold text-gray-900 break-all mt-0.5 block">
+                        {submittedDetails.targetUrl}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyHelper(submittedDetails.targetUrl, "Link")}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-black hover:border-black inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 transition-colors"
+                  >
+                    <Copy size={12} /> Copy
+                  </button>
+                </div>
+              );
+            })()}
+            {submittedDetails.customFields.map((f, idx) => {
+              const safeHref = toSafeExternalUrl(f.value);
+              return (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-semibold text-gray-500">{f.label}</span>
+                      {f.product && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-200/70 text-gray-600 font-medium">
+                          {f.product}
+                        </span>
+                      )}
+                    </div>
+                    {safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-blue-700 hover:underline break-all inline-flex items-center gap-1 mt-0.5"
+                      >
+                        {f.value} <ExternalLink size={12} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-bold text-gray-900 break-all mt-0.5 block">
+                        {f.value}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyHelper(f.value, f.label)}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-black hover:border-black inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 transition-colors"
+                  >
+                    <Copy size={12} /> Copy
+                  </button>
+                </div>
+              );
+            })}
+            {submittedDetails.notes && (
+              <div className="bg-amber-50/60 border border-amber-200/70 rounded-xl px-3.5 py-2.5 text-xs">
+                <span className="text-[11px] font-semibold text-amber-800 block">Customer Note</span>
+                <p className="text-amber-950 mt-0.5 break-words">{submittedDetails.notes}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Payment & Customer Info Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

@@ -71,6 +71,11 @@ export const profileUpdateSchema = z
   })
   .strict();
 
+export const customFieldAnswerSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  value: z.string().trim().max(1000),
+});
+
 export const orderItemInputSchema = z.object({
   productId: z.string().trim().min(1).max(128),
   quantity: z.number().int().min(1).max(99),
@@ -80,6 +85,7 @@ export const orderItemInputSchema = z.object({
   image: z.string().max(2048).optional(),
   productKind: z.string().max(30).optional(),
   virtualType: z.string().max(30).nullable().optional(),
+  customFieldAnswers: z.array(customFieldAnswerSchema).max(20).optional(),
 });
 
 export const shippingAddressSchema = z

@@ -184,7 +184,12 @@ export const storage = {
    * duplication, price/status tampering, and duplicate mobile-banking TrxID reuse.
    */
   async placeOrderAtomically(params: {
-    requestedItems: Array<{ productId: string; quantity: number; variantName?: string | null }>;
+    requestedItems: Array<{
+      productId: string;
+      quantity: number;
+      variantName?: string | null;
+      customFieldAnswers?: Array<{ label: string; value: string }>;
+    }>;
     settings: any;
     userId: string;
     userEmail: string;

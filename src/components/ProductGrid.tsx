@@ -24,6 +24,7 @@ interface Product {
   description: string;
   productKind?: "physical" | "virtual";
   virtualType?: "social" | "account" | "license" | "software";
+  virtualConfig?: { customFields?: Array<{ id: string; label: string; placeholder?: string }>; [key: string]: any };
   variants?: any[];
 }
 
@@ -328,7 +329,9 @@ export default function ProductGrid() {
                       >
                         Stock Out
                       </button>
-                    ) : product.variants && product.variants.length > 0 ? (
+                    ) : (product.variants && product.variants.length > 0) ||
+                      (Array.isArray(product.virtualConfig?.customFields) &&
+                        product.virtualConfig.customFields.length > 0) ? (
                       <>
                         {/* Desktop: View to Add */}
                         <Link 

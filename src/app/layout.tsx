@@ -14,6 +14,7 @@ import { safeJsonLdStringify } from "@/lib/security/validation";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#111111",
 };
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
@@ -82,8 +83,13 @@ export function generateMetadata(): Metadata {
     ],
     manifest: "/api/manifest/shop",
     icons: {
-      icon: settings.logoUrl || "/logo.png",
-      apple: settings.logoUrl || "/logo.png",
+      icon: "/icons/shop-icon-192.png",
+      apple: "/icons/shop-icon-192.png",
+    },
+    appleWebApp: {
+      capable: true,
+      title: "Afra Tech Point",
+      statusBarStyle: "default",
     },
     alternates: {
       canonical: "/",
@@ -147,6 +153,12 @@ export default function RootLayout({
     <html lang="en" className="bg-[#f9fafb]" suppressHydrationWarning>
       <head>
         <meta name="format-detection" content="telephone=no" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.__pwaBootPath=window.location.pathname;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredPwaPrompt=e;});",
+          }}
+        />
         <link rel="preconnect" href="https://ik.imagekit.io" />
         <link rel="dns-prefetch" href="https://ik.imagekit.io" />
         

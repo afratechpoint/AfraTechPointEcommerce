@@ -10,6 +10,7 @@ import { useCart } from "@/lib/cart";
 import { useSettings } from "@/components/SettingsProvider";
 import { useAuth } from "@/contexts/AuthContext";
 import ShopNotificationBell from "@/components/ShopNotificationBell";
+import { PwaInstallButton } from "@/components/PwaInstallPrompt";
 
 interface NavbarProps {
   searchEnabled?: boolean;
@@ -85,6 +86,7 @@ export default function Navbar({
         </Link>
         {!isAuthPage && (
           <div className="flex items-center gap-2">
+            <PwaInstallButton app="shop" variant="icon" />
             <ShopNotificationBell />
             <Link
               href="/cart"
@@ -178,6 +180,9 @@ export default function Navbar({
               />
             </div>
           )}
+
+          {/* Install App Button */}
+          <PwaInstallButton app="shop" variant="pill" />
 
           {/* Notifications */}
           <ShopNotificationBell />

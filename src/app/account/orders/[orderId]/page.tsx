@@ -27,6 +27,7 @@ import { useSettings } from "@/components/SettingsProvider";
 import PremiumLoader from "@/components/PremiumLoader";
 import { useRealtime } from "@/lib/realtime-client";
 import { cn } from "@/lib/utils";
+import { extractOrderCustomFields, toSafeExternalUrl } from "@/lib/order-custom-fields";
 
 interface OrderItem {
   id?: string;
@@ -38,6 +39,7 @@ interface OrderItem {
   variantName?: string;
   productKind?: string;
   virtualType?: string;
+  customFieldAnswers?: { label: string; value: string }[];
 }
 
 interface Delivery {
@@ -698,53 +700,92 @@ export default function UserOrderDetailPage() {
             </div>
 
             {/* 3. Customer Submitted Info (Virtual Custom Fields / Target URL) */}
-            {(order.fulfillment?.targetUrl ||
-              (order.fulfillment?.customFields && order.fulfillment.customFields.length > 0) ||
-              order.fulfillment?.notes) && (
-              <div className="border border-gray-200 rounded-2xl overflow-hidden bg-white">
-                <div className="px-5 py-3.5 border-b border-gray-100">
-                  <h2 className="text-sm font-bold text-gray-900">Submitted Details</h2>
-                </div>
-                <div className="p-5 space-y-3 text-xs sm:text-sm">
-                  {order.fulfillment?.targetUrl && (
-                    <div className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4">
-                      <span className="text-gray-500 shrink-0">Target Link</span>
-                      {/^https?:\/\//i.test(order.fulfillment.targetUrl) ? (
-                        <a
-                          href={order.fulfillment.targetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-gray-900 underline break-all sm:text-right"
+            {(() => {
+              const submitted = extractOrderCustomFields(order);
+              if (!submitted.hasAny) return null;
+              return (
+                <div className="border border-gray-200 rounded-2xl overflow-hidden bg-white">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
+                    <h2 className="text-sm font-bold text-gray-900">Submitted Details</h2>
+                  </div>
+                  <div className="p-5 space-y-3 text-xs sm:text-sm">
+                    {submitted.targetUrl && (() => {
+                      const safeHref = toSafeExternalUrl(submitted.targetUrl);
+                      return (
+                        <div className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4">
+                          <span className="text-gray-500 shrink-0">Target Link</span>
+                          <div className="flex items-center gap-2 sm:justify-end min-w-0">
+                            {safeHref ? (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-gray-900 underline break-all sm:text-right"
+                              >
+                                {submitted.targetUrl}
+                              </a>
+                            ) : (
+                              <span className="font-semibold text-gray-900 break-all sm:text-right">
+                                {submitted.targetUrl}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(submitted.targetUrl, "Link copied")}
+                              className="text-gray-400 hover:text-black shrink-0 cursor-pointer"
+                              title="Copy link"
+                            >
+                              <Copy size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {submitted.customFields.map((f, i) => {
+                      const safeHref = toSafeExternalUrl(f.value);
+                      return (
+                        <div
+                          key={i}
+                          className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4"
                         >
-                          {order.fulfillment.targetUrl}
-                        </a>
-                      ) : (
-                        <span className="font-semibold text-gray-900 break-all sm:text-right">
-                          {order.fulfillment.targetUrl}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {order.fulfillment?.customFields?.map((f, i) => (
-                    <div
-                      key={i}
-                      className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4"
-                    >
-                      <span className="text-gray-500 shrink-0">{f.label}</span>
-                      <span className="font-semibold text-gray-900 break-all sm:text-right">
-                        {f.value}
-                      </span>
-                    </div>
-                  ))}
-                  {order.fulfillment?.notes && (
-                    <div className="pt-2 border-t border-gray-100">
-                      <span className="text-gray-500 block mb-1">Note</span>
-                      <p className="text-gray-800">{order.fulfillment.notes}</p>
-                    </div>
-                  )}
+                          <span className="text-gray-500 shrink-0">{f.label}</span>
+                          <div className="flex items-center gap-2 sm:justify-end min-w-0">
+                            {safeHref ? (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-gray-900 underline break-all sm:text-right"
+                              >
+                                {f.value}
+                              </a>
+                            ) : (
+                              <span className="font-semibold text-gray-900 break-all sm:text-right">
+                                {f.value}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(f.value, `${f.label} copied`)}
+                              className="text-gray-400 hover:text-black shrink-0 cursor-pointer"
+                              title={`Copy ${f.label}`}
+                            >
+                              <Copy size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {submitted.notes && (
+                      <div className="pt-2 border-t border-gray-100">
+                        <span className="text-gray-500 block mb-1">Note</span>
+                        <p className="text-gray-800">{submitted.notes}</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Right Column (4 cols) */}

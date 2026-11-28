@@ -161,6 +161,7 @@ export async function POST(request: NextRequest) {
         productId: i.productId,
         quantity: i.quantity,
         variantName: i.variantName ?? null,
+        customFieldAnswers: i.customFieldAnswers?.filter((a) => a.label && a.value) || undefined,
       })),
       settings,
       userId: userToken.uid, // Derived strictly from verified Firebase ID token

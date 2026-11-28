@@ -38,7 +38,7 @@ function sanitizePhone11(raw: string): string {
 type PaymentTab = "digital" | "cod";
 
 export default function CheckoutPage() {
-  const { items, clearCart } = useCart();
+  const { items, clearCart, updateCustomFieldAnswers } = useCart();
   const settings = useSettings() as any;
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -71,9 +71,10 @@ export default function CheckoutPage() {
   const [senderNumber, setSenderNumber] = useState("");
   const [transactionId, setTrxId] = useState("");
 
-  // Digital fulfillment fallback
+  // Digital fulfillment fallback + per-item custom field editor
   const [targetUrl, setTargetUrl] = useState("");
   const [fulfillmentNotes, setFulfillmentNotes] = useState("");
+  const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
 
   // Live stock check for items in checkout
   const [catalog, setCatalog] = useState<StockableProduct[]>([]);
@@ -177,9 +178,96 @@ export default function CheckoutPage() {
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const hasPhysical = items.some((i) => (i.productKind || "physical") === "physical");
   const hasVirtual = items.some((i) => i.productKind === "virtual");
-  const hasSocial = items.some((i) => i.virtualType === "social");
-  const hasItemCustomAnswers = items.some((i) => (i.customFieldAnswers?.length ?? 0) > 0);
-  const needsCheckoutTargetUrl = hasSocial && !hasItemCustomAnswers;
+  const hasSocial = items.some((i) => {
+    const prod = catalogMap.get(i.id);
+    return i.virtualType === "social" || prod?.virtualType === "social";
+  });
+
+  // Build authoritative custom field list across all cart items (combining live product definitions + cart answers)
+  const itemCustomFieldSpecs = useMemo(() => {
+    return items
+      .map((item) => {
+        const itemKey = `${item.id}::${item.variantName || ""}`;
+        const prod = catalogMap.get(item.id);
+        const definedFields = Array.isArray(prod?.virtualConfig?.customFields)
+          ? prod!.virtualConfig!.customFields!.filter((f: any) => f?.label?.trim())
+          : [];
+        const existingAnswers = Array.isArray(item.customFieldAnswers) ? item.customFieldAnswers : [];
+
+        const fields: Array<{ key: string; label: string; placeholder: string; initialValue: string }> = [];
+        const seenLabels = new Set<string>();
+
+        for (const def of definedFields) {
+          const label = String(def.label).trim();
+          const matchedAns = existingAnswers.find(
+            (a) => a.label.trim().toLowerCase() === label.toLowerCase()
+          );
+          fields.push({
+            key: `${itemKey}::${label}`,
+            label,
+            placeholder: String(def.placeholder || "").trim(),
+            initialValue: matchedAns?.value || "",
+          });
+          seenLabels.add(label.toLowerCase());
+        }
+
+        for (const ans of existingAnswers) {
+          const label = String(ans.label || "").trim();
+          if (label && !seenLabels.has(label.toLowerCase())) {
+            fields.push({
+              key: `${itemKey}::${label}`,
+              label,
+              placeholder: "",
+              initialValue: ans.value || "",
+            });
+            seenLabels.add(label.toLowerCase());
+          }
+        }
+
+        return { item, itemKey, fields };
+      })
+      .filter((entry) => entry.fields.length > 0);
+  }, [items, catalogMap]);
+
+  // Seed editable checkout drafts from cart item answers once available
+  useEffect(() => {
+    if (itemCustomFieldSpecs.length === 0) return;
+    setCustomDrafts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const spec of itemCustomFieldSpecs) {
+        for (const f of spec.fields) {
+          if (next[f.key] === undefined) {
+            next[f.key] = f.initialValue;
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [itemCustomFieldSpecs]);
+
+  const resolvedCustomAnswersByItemKey = useMemo(() => {
+    const map = new Map<string, Array<{ label: string; value: string }>>();
+    for (const spec of itemCustomFieldSpecs) {
+      map.set(
+        spec.itemKey,
+        spec.fields
+          .map((f) => ({
+            label: f.label,
+            value: (customDrafts[f.key] !== undefined ? customDrafts[f.key] : f.initialValue).trim(),
+          }))
+          .filter((a) => a.label && a.value)
+      );
+    }
+    return map;
+  }, [itemCustomFieldSpecs, customDrafts]);
+
+  const hasCustomFieldDefinitions = itemCustomFieldSpecs.length > 0;
+  const hasItemCustomAnswers = Array.from(resolvedCustomAnswersByItemKey.values()).some(
+    (arr) => arr.length > 0
+  );
+  const needsCheckoutTargetUrl = hasSocial && !hasCustomFieldDefinitions && !hasItemCustomAnswers;
   const codEnabled: boolean = settings?.codEnabled !== false && !hasVirtual;
 
   useEffect(() => {
@@ -212,6 +300,15 @@ export default function CheckoutPage() {
 
     if (needsCheckoutTargetUrl && !targetUrl.trim()) {
       e.targetUrl = "Enter the target page or profile URL.";
+    }
+
+    for (const spec of itemCustomFieldSpecs) {
+      for (const f of spec.fields) {
+        const val = (customDrafts[f.key] !== undefined ? customDrafts[f.key] : f.initialValue).trim();
+        if (!val) {
+          e[`cf_${f.key}`] = `Please enter ${f.label}.`;
+        }
+      }
     }
 
     if (!isCOD) {
@@ -247,6 +344,43 @@ export default function CheckoutPage() {
 
     try {
       const token = await user!.getIdToken();
+
+      // Normalize bare-domain target URLs (e.g. "facebook.com/mypage" -> "https://facebook.com/mypage")
+      let normalizedTargetUrl = targetUrl.trim();
+      if (
+        normalizedTargetUrl &&
+        !/^https?:\/\//i.test(normalizedTargetUrl) &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(normalizedTargetUrl)
+      ) {
+        normalizedTargetUrl = `https://${normalizedTargetUrl}`;
+      }
+
+      const payloadItems = items.map((i) => {
+        const itemKey = `${i.id}::${i.variantName || ""}`;
+        const answers =
+          resolvedCustomAnswersByItemKey.get(itemKey) ||
+          (i.customFieldAnswers || []).filter((a) => a.label?.trim() && a.value?.trim());
+        return {
+          productId: i.id,
+          name: i.name,
+          price: i.price,
+          quantity: i.quantity,
+          image: i.image,
+          variantName: i.variantName,
+          productKind: i.productKind,
+          virtualType: i.virtualType,
+          customFieldAnswers: answers.length > 0 ? answers : undefined,
+        };
+      });
+
+      const aggregatedCustomFields = payloadItems.flatMap((pi) =>
+        (pi.customFieldAnswers || []).map((a) => ({
+          product: pi.name,
+          label: a.label,
+          value: a.value,
+        }))
+      );
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: {
@@ -256,16 +390,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           userId: user!.uid,
           userEmail: user!.email ?? "",
-          items: items.map((i) => ({
-            productId: i.id,
-            name: i.name,
-            price: i.price,
-            quantity: i.quantity,
-            image: i.image,
-            variantName: i.variantName,
-            productKind: i.productKind,
-            virtualType: i.virtualType,
-          })),
+          items: payloadItems,
           shippingAddress: {
             fullName: ship.fullName.trim(),
             phone: ship.phone.trim(),
@@ -303,17 +428,11 @@ export default function CheckoutPage() {
           hasPhysical,
           hasVirtual,
           fulfillment:
-            hasSocial || hasItemCustomAnswers
+            hasSocial || aggregatedCustomFields.length > 0 || normalizedTargetUrl || fulfillmentNotes.trim()
               ? {
-                  targetUrl: targetUrl.trim() || undefined,
+                  targetUrl: normalizedTargetUrl || undefined,
                   notes: fulfillmentNotes.trim() || undefined,
-                  customFields: items.flatMap((i) =>
-                    (i.customFieldAnswers || []).map((a) => ({
-                      product: i.name,
-                      label: a.label,
-                      value: a.value,
-                    }))
-                  ),
+                  customFields: aggregatedCustomFields.length > 0 ? aggregatedCustomFields : undefined,
                 }
               : undefined,
           total: grandTotal,
@@ -471,7 +590,71 @@ export default function CheckoutPage() {
               </section>
             )}
 
-            {/* 2. Target URL fallback (Social virtual products without custom fields) */}
+            {/* 2a. Required Custom Fields for Virtual Products */}
+            {itemCustomFieldSpecs.length > 0 && (
+              <section className="border border-gray-200 rounded-2xl p-4 sm:p-6 bg-white space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Service Details</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Review or edit the details required to fulfill your digital order.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  {itemCustomFieldSpecs.map((spec) => (
+                    <div
+                      key={spec.itemKey}
+                      className="rounded-xl bg-gray-50/70 border border-gray-100 p-3.5 space-y-3"
+                    >
+                      {itemCustomFieldSpecs.length > 1 && (
+                        <p className="text-xs font-bold text-gray-800 truncate">
+                          {spec.item.name}
+                          {spec.item.variantName ? ` (${spec.item.variantName})` : ""}
+                        </p>
+                      )}
+                      {spec.fields.map((f) => {
+                        const val =
+                          customDrafts[f.key] !== undefined ? customDrafts[f.key] : f.initialValue;
+                        const fieldErr = errors[`cf_${f.key}`];
+                        return (
+                          <Field key={f.key} label={f.label} error={fieldErr}>
+                            <input
+                              value={val}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                setCustomDrafts((prev) => ({ ...prev, [f.key]: nextVal }));
+                                if (fieldErr && nextVal.trim()) {
+                                  setErrors((prev) => ({ ...prev, [`cf_${f.key}`]: "" }));
+                                }
+                                const updatedAnswers = spec.fields.map((sf) => ({
+                                  label: sf.label,
+                                  value:
+                                    sf.key === f.key
+                                      ? nextVal.trim()
+                                      : (customDrafts[sf.key] !== undefined
+                                          ? customDrafts[sf.key]
+                                          : sf.initialValue
+                                        ).trim(),
+                                }));
+                                updateCustomFieldAnswers(
+                                  spec.item.id,
+                                  spec.item.variantName,
+                                  updatedAnswers
+                                );
+                              }}
+                              placeholder={f.placeholder || `Enter ${f.label}`}
+                              className={inp(!!fieldErr)}
+                            />
+                          </Field>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* 2b. Target URL fallback (Social virtual products without custom fields) */}
             {needsCheckoutTargetUrl && (
               <section className="border border-gray-200 rounded-2xl p-4 sm:p-6 bg-white space-y-4">
                 <h2 className="text-base font-bold text-gray-900">Delivery Target</h2>
@@ -722,6 +905,23 @@ export default function CheckoutPage() {
                       <p className="text-[11px] text-gray-500 truncate">
                         {item.variantName ? `${item.variantName} · ` : ""}Qty {item.quantity}
                       </p>
+                      {(() => {
+                        const ansList =
+                          resolvedCustomAnswersByItemKey.get(`${item.id}::${item.variantName || ""}`) ||
+                          item.customFieldAnswers ||
+                          [];
+                        if (ansList.length === 0) return null;
+                        return (
+                          <div className="mt-1 space-y-0.5">
+                            {ansList.map((a, idx) => (
+                              <p key={idx} className="text-[10px] text-gray-600 truncate">
+                                <span className="font-semibold text-gray-400">{a.label}:</span>{" "}
+                                <span className="font-semibold text-gray-800">{a.value}</span>
+                              </p>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <p className="text-xs sm:text-sm font-bold text-gray-900 tabular-nums shrink-0">
                       {currency}

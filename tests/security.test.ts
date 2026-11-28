@@ -821,4 +821,111 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.match(rulesText, /match\s+\/security_audit_logs\/\{logId\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false/);
     assert.match(rulesText, /match\s+\/\{document=\*\*\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false/);
   });
+
+  it("12. Preserves virtual product custom fields (e.g. Facebook URL) on orders and verifies dual PWA manifests", async () => {
+    const { extractOrderCustomFields, toSafeExternalUrl } = await import("@/lib/order-custom-fields");
+    const { GET: getShopManifest } = await import("@/app/api/manifest/shop/route");
+    const { GET: getAdminManifest } = await import("@/app/api/manifest/admin/route");
+
+    // 1. Create a virtual social product with a Facebook URL custom field
+    const createSocial = await postProducts(
+      makeJsonRequest(
+        "http://localhost:3000/api/products",
+        "POST",
+        {
+          name: "Facebook Page Followers 1K",
+          regularPrice: 350,
+          category: "Social",
+          productKind: "virtual",
+          virtualType: "social",
+          virtualConfig: {
+            stockMode: "unlimited",
+            customFields: [
+              { id: "cf_fb_1", label: "Facebook URL", placeholder: "https://facebook.com/yourpage" },
+            ],
+          },
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(createSocial.status, 200);
+    const socialProd = await createSocial.json();
+
+    // 2. Customer B places an order supplying customFieldAnswers (item-level + fulfillment-level)
+    const orderRes = await postOrders(
+      makeJsonRequest(
+        "http://localhost:3000/api/orders",
+        "POST",
+        {
+          items: [
+            {
+              productId: socialProd.id,
+              quantity: 1,
+              customFieldAnswers: [
+                { label: "Facebook URL", value: "https://facebook.com/afratechpoint" },
+              ],
+            },
+          ],
+          payment: {
+            method: "bKash",
+            senderNumber: "01799998888",
+            transactionId: "TXNFBURL2026",
+          },
+          fulfillment: {
+            customFields: [
+              {
+                product: "Facebook Page Followers 1K",
+                label: "Facebook URL",
+                value: "https://facebook.com/afratechpoint",
+              },
+            ],
+          },
+        },
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(orderRes.status, 201);
+    const created = await orderRes.json();
+
+    // 3. Verify Admin GET /api/orders/[id] returns both item-level & fulfillment-level custom fields
+    const adminGet = await getOrderById(
+      makeJsonRequest(
+        `http://localhost:3000/api/orders/${created.id}`,
+        "GET",
+        undefined,
+        TOKEN_ADMIN_D
+      ),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    assert.equal(adminGet.status, 200);
+    const adminOrder = await adminGet.json();
+    assert.equal(adminOrder.items[0].customFieldAnswers?.[0]?.label, "Facebook URL");
+    assert.equal(
+      adminOrder.items[0].customFieldAnswers?.[0]?.value,
+      "https://facebook.com/afratechpoint"
+    );
+    assert.equal(adminOrder.fulfillment?.customFields?.[0]?.label, "Facebook URL");
+    assert.equal(
+      adminOrder.fulfillment?.customFields?.[0]?.value,
+      "https://facebook.com/afratechpoint"
+    );
+
+    const extracted = extractOrderCustomFields(adminOrder);
+    assert.equal(extracted.hasAny, true);
+    assert.equal(extracted.customFields.length, 1); // deduplicated cleanly
+    assert.equal(toSafeExternalUrl("https://facebook.com/afratechpoint"), "https://facebook.com/afratechpoint");
+    assert.equal(toSafeExternalUrl("facebook.com/afratechpoint"), "https://facebook.com/afratechpoint");
+    assert.equal(toSafeExternalUrl("javascript:alert(1)"), null);
+    assert.equal(toSafeExternalUrl("data:text/html,<script>alert(1)</script>"), null);
+
+    // 4. Verify dual PWA manifests are completely separate and valid
+    const shopMf = await (await getShopManifest()).json();
+    const adminMf = await (await getAdminManifest()).json();
+    assert.notEqual(shopMf.id, adminMf.id);
+    assert.equal(shopMf.scope, "/");
+    assert.equal(adminMf.scope, "/admin");
+    assert.ok(adminMf.start_url.startsWith(adminMf.scope));
+    assert.equal(shopMf.display, "standalone");
+    assert.equal(adminMf.display, "standalone");
+  });
 });

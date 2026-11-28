@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Menu, X, SpellCheck } from "lucide-react";
 import { usePathname } from "next/navigation";
 import NotificationBell from "./NotificationBell";
+import { PwaInstallButton } from "@/components/PwaInstallPrompt";
 import {
   getSpellCheckEnabled,
   setSpellCheckEnabled,
@@ -77,6 +78,9 @@ export default function AdminHeader({ isOpen, setIsOpen }: AdminHeaderProps) {
         <span className="text-xs font-semibold text-gray-400 hidden sm:inline-block mr-1 lg:hidden">
           {title}
         </span>
+
+        {/* Install Separate Admin App Button */}
+        <PwaInstallButton app="admin" variant="pill" />
 
         {/* Grammarly-style Spell Checker Toggle */}
         <button

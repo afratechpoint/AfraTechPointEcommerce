@@ -2,39 +2,73 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   const manifest = {
-    name: "Afra Tech Store",
-    short_name: "Afra Store",
-    description: "Your premium destination for the latest electronics and smart home devices.",
-    id: "afra-tech-store-pwa-v1",
-    start_url: "/?mode=pwa",
-    display: "standalone",
-    background_color: "#f9fafb",
-    theme_color: "#111111",
-    orientation: "portrait",
+    name: "Afra Tech Point",
+    short_name: "Afra Tech",
+    description:
+      "Shop authentic smartphones, smartwatches, earbuds, gadgets & digital products at Afra Tech Point.",
+    id: "/",
+    start_url: "/?source=pwa",
     scope: "/",
+    display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
+    background_color: "#ffffff",
+    theme_color: "#111111",
+    orientation: "any",
     icons: [
       {
         src: "/icons/shop-icon-192.png",
         sizes: "192x192",
         type: "image/png",
-        purpose: "maskable"
+        purpose: "any",
+      },
+      {
+        src: "/icons/shop-icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
       },
       {
         src: "/icons/shop-icon-512.png",
         sizes: "512x512",
         type: "image/png",
-        purpose: "any"
-      }
+        purpose: "any",
+      },
+      {
+        src: "/icons/shop-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
+    shortcuts: [
+      {
+        name: "Browse Shop",
+        short_name: "Shop",
+        url: "/shop",
+        icons: [{ src: "/icons/shop-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "My Orders",
+        short_name: "Orders",
+        url: "/account?tab=orders",
+        icons: [{ src: "/icons/shop-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Shopping Cart",
+        short_name: "Cart",
+        url: "/cart",
+        icons: [{ src: "/icons/shop-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
     ],
     categories: ["shopping", "lifestyle"],
     lang: "en",
-    dir: "ltr"
+    dir: "ltr",
   };
 
   return NextResponse.json(manifest, {
     headers: {
-      "Content-Type": "application/manifest+json",
-      "Cache-Control": "public, s-maxage=1, stale-while-revalidate=59"
-    }
+      "Content-Type": "application/manifest+json; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+    },
   });
 }

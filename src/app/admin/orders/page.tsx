@@ -19,11 +19,15 @@ import {
   X,
   Package,
   Zap,
+  Copy,
+  ExternalLink,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import PremiumLoader from "@/components/PremiumLoader";
 import { cn } from "@/lib/utils";
 import { authenticatedFetch } from "@/lib/api-helper";
+import { copyText } from "@/lib/clipboard";
+import { extractOrderCustomFields, toSafeExternalUrl } from "@/lib/order-custom-fields";
 import OrderInvoice from "@/components/admin/OrderInvoice";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -36,6 +40,7 @@ interface OrderItem {
   variantName?: string;
   productKind?: "physical" | "virtual";
   virtualType?: "social" | "account" | "license" | "software";
+  customFieldAnswers?: { label: string; value: string }[];
 }
 
 interface Order {
@@ -53,6 +58,11 @@ interface Order {
   paymentDetails?: { method?: string; transactionId?: string; senderNumber?: string };
   shippingAddress?: { fullName?: string; phone?: string };
   customer?: { name?: string; phone?: string; email?: string };
+  fulfillment?: {
+    targetUrl?: string;
+    notes?: string;
+    customFields?: { product?: string; label: string; value: string }[];
+  } | null;
   items: OrderItem[];
 }
 
@@ -230,6 +240,13 @@ function AdminOrdersContent() {
       const phone = o.shippingAddress?.phone ?? o.customer?.phone ?? "";
       const trx = o.payment?.transactionId ?? o.paymentDetails?.transactionId ?? "";
       const itemNames = (o.items || []).map((i) => i.name || "").join(" ");
+      const customMeta = extractOrderCustomFields(o);
+      const customText = [
+        customMeta.targetUrl,
+        ...customMeta.customFields.map((f) => `${f.label} ${f.value}`),
+      ]
+        .filter(Boolean)
+        .join(" ");
       const q = search.trim().toLowerCase();
       if (!q) return true;
 
@@ -238,6 +255,7 @@ function AdminOrdersContent() {
         phone.includes(q) ||
         trx.toLowerCase().includes(q) ||
         itemNames.toLowerCase().includes(q) ||
+        customText.toLowerCase().includes(q) ||
         o.id.toLowerCase().includes(q) ||
         (o.userEmail ?? "").toLowerCase().includes(q)
       );
@@ -886,6 +904,61 @@ function AdminOrdersContent() {
                             {firstItem?.variantName}
                           </p>
                         )}
+                        {(() => {
+                          const cf = extractOrderCustomFields(order);
+                          const entries = [
+                            ...(cf.targetUrl ? [{ label: "URL", value: cf.targetUrl }] : []),
+                            ...cf.customFields,
+                          ];
+                          if (entries.length === 0) return null;
+                          return (
+                            <div className="mt-1 space-y-0.5">
+                              {entries.slice(0, 2).map((entry, idx) => {
+                                const safeHref = toSafeExternalUrl(entry.value);
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="flex items-center gap-1 text-[11px] text-gray-600 min-w-0"
+                                  >
+                                    <span className="text-gray-400 shrink-0">{entry.label}:</span>
+                                    {safeHref ? (
+                                      <a
+                                        href={safeHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-semibold text-blue-700 hover:underline truncate inline-flex items-center gap-0.5"
+                                        title={entry.value}
+                                      >
+                                        <span className="truncate">{entry.value}</span>
+                                        <ExternalLink size={10} className="shrink-0" />
+                                      </a>
+                                    ) : (
+                                      <span className="font-semibold text-gray-800 truncate" title={entry.value}>
+                                        {entry.value}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const ok = await copyText(entry.value);
+                                        showToast(ok ? `${entry.label} copied!` : "Could not copy.");
+                                      }}
+                                      className="text-gray-400 hover:text-black shrink-0 cursor-pointer"
+                                      title={`Copy ${entry.label}`}
+                                    >
+                                      <Copy size={11} />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                              {entries.length > 2 && (
+                                <p className="text-[10px] text-violet-600 font-semibold">
+                                  +{entries.length - 2} more field{entries.length - 2 > 1 ? "s" : ""}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="min-w-0">
@@ -1018,6 +1091,56 @@ function AdminOrdersContent() {
                         </p>
                       )}
                     </div>
+
+                    {(() => {
+                      const cf = extractOrderCustomFields(order);
+                      const entries = [
+                        ...(cf.targetUrl ? [{ label: "URL", value: cf.targetUrl }] : []),
+                        ...cf.customFields,
+                      ];
+                      if (entries.length === 0) return null;
+                      return (
+                        <div className="bg-violet-50/50 border border-violet-200/70 rounded-xl px-3 py-2 space-y-1.5 text-xs">
+                          {entries.map((entry, idx) => {
+                            const safeHref = toSafeExternalUrl(entry.value);
+                            return (
+                              <div key={idx} className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="text-[10px] font-semibold text-gray-500 block">
+                                    {entry.label}
+                                  </span>
+                                  {safeHref ? (
+                                    <a
+                                      href={safeHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-semibold text-blue-700 hover:underline break-all inline-flex items-center gap-1"
+                                    >
+                                      {entry.value} <ExternalLink size={11} className="shrink-0" />
+                                    </a>
+                                  ) : (
+                                    <span className="font-semibold text-gray-900 break-all">
+                                      {entry.value}
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await copyText(entry.value);
+                                    showToast(ok ? `${entry.label} copied!` : "Could not copy.");
+                                  }}
+                                  className="text-gray-400 hover:text-black shrink-0 cursor-pointer p-1"
+                                  title={`Copy ${entry.label}`}
+                                >
+                                  <Copy size={13} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
 
                     <div className="flex items-center justify-between gap-2">
                       <div>

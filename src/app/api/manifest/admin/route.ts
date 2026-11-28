@@ -4,37 +4,71 @@ export async function GET() {
   const manifest = {
     name: "Afra Tech Admin",
     short_name: "Afra Admin",
-    description: "Admin panel for managing Afra Tech Point store.",
-    id: "afra-tech-admin-pwa-v1",
-    start_url: "/admin?mode=pwa",
+    description:
+      "Dedicated Admin Panel app for managing Afra Tech Point orders, products, inventory, and customers.",
+    id: "/admin",
+    start_url: "/admin?source=pwa",
+    scope: "/admin",
     display: "standalone",
-    background_color: "#111111",
+    display_override: ["standalone", "minimal-ui"],
+    background_color: "#0f1115",
     theme_color: "#000000",
-    orientation: "portrait",
-    scope: "/admin/",
+    orientation: "any",
     icons: [
       {
         src: "/icons/admin-icon-192.png",
         sizes: "192x192",
         type: "image/png",
-        purpose: "maskable"
+        purpose: "any",
+      },
+      {
+        src: "/icons/admin-icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
       },
       {
         src: "/icons/admin-icon-512.png",
         sizes: "512x512",
         type: "image/png",
-        purpose: "any"
-      }
+        purpose: "any",
+      },
+      {
+        src: "/icons/admin-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
+    shortcuts: [
+      {
+        name: "Orders",
+        short_name: "Orders",
+        url: "/admin/orders",
+        icons: [{ src: "/icons/admin-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Virtual Orders",
+        short_name: "Virtual",
+        url: "/admin/orders?section=virtual",
+        icons: [{ src: "/icons/admin-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Inventory",
+        short_name: "Inventory",
+        url: "/admin/inventory",
+        icons: [{ src: "/icons/admin-icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
     ],
     categories: ["business", "productivity"],
     lang: "en",
-    dir: "ltr"
+    dir: "ltr",
   };
 
   return NextResponse.json(manifest, {
     headers: {
-      "Content-Type": "application/manifest+json",
-      "Cache-Control": "public, s-maxage=1, stale-while-revalidate=59"
-    }
+      "Content-Type": "application/manifest+json; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+    },
   });
 }
