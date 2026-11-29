@@ -1,142 +1,237 @@
-"use client";
+export const dynamic = "force-dynamic";
 
 import React from "react";
-import { motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, Target, ShieldCheck, Zap, Users } from "lucide-react";
-import { cn } from "@/lib/utils";
-import Footer from "@/components/Footer";
+import {
+  ArrowRight,
+  ShieldCheck,
+  Truck,
+  Headphones,
+  CheckCircle2,
+  CreditCard,
+  PackageCheck,
+} from "lucide-react";
 import Navbar from "@/components/Navbar";
-import { useUI } from "@/lib/ui";
+import Footer from "@/components/Footer";
+import { storage } from "@/lib/storage";
 
-export default function AboutPage() {
-    return (
+const HIGHLIGHTS = [
+  { value: "2024", label: "Founded in Dhaka" },
+  { value: "100%", label: "Quality Checked" },
+  { value: "64 Districts", label: "Nationwide Delivery" },
+  { value: "7 Days", label: "Easy Return Policy" },
+];
+
+const PRINCIPLES = [
+  {
+    icon: ShieldCheck,
+    title: "Honest Pricing",
+    description:
+      "Clear prices in BDT with zero hidden fees, whether you are ordering a single accessory or a full setup.",
+  },
+  {
+    icon: Truck,
+    title: "Reliable Delivery",
+    description:
+      "Fast courier shipping within 2–3 days inside Dhaka, 3–5 days nationwide, and instant digital fulfillment.",
+  },
+  {
+    icon: Headphones,
+    title: "Real Support",
+    description:
+      "Direct, responsive customer care before and after your purchase so you are never left guessing.",
+  },
+];
+
+export default async function AboutPage() {
+  let storeName = "Afra Tech Point";
+  let contactAddress = "Dhaka, Bangladesh";
+  let contactEmail = "afratechpoint@gmail.com";
+
+  try {
+    const settings = await storage.getSettings();
+    if (settings?.storeName) storeName = settings.storeName;
+    if (settings?.contactAddress) contactAddress = settings.contactAddress;
+    if (settings?.contactEmail) contactEmail = settings.contactEmail;
+  } catch {
+    // Use clean defaults if settings lookup fails
+  }
+
+  return (
     <div className="flex flex-col w-full min-h-screen bg-white">
       <Navbar searchEnabled={false} />
-      
-      {/* Constraints for centered content */}
-      <div className="w-full max-w-[1800px] mx-auto flex flex-col relative px-4 sm:px-6 md:px-8 lg:px-12">
 
-        {/* Hero Section */}
-        <section className="mb-12 md:mb-24">
-          <div className="relative h-[300px] md:h-[400px] w-full overflow-hidden rounded-[2rem] md:rounded-[2.5rem] border border-gray-100 shadow-xl bg-gray-900">
-            <img 
-              src="/images/about_hero.png" 
-              alt="Innovation Lab" 
-              className="w-full h-full object-cover opacity-50"
-            />
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 md:p-8">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="inline-block px-4 py-1.5 bg-white/10 backdrop-blur-md rounded-full text-white text-[10px] font-bold uppercase tracking-[0.2em] mb-6 border border-white/20"
-              >
-                Since 2024
-              </motion.div>
-              <motion.h1 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="text-3xl md:text-5xl font-bold text-white tracking-tight mb-4 md:mb-6 uppercase leading-tight"
-              >
-                CRAFTING <br className="md:hidden"/>THE FUTURE.
-              </motion.h1>
-              <motion.p 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="text-white/70 text-sm md:text-lg max-w-2xl font-medium"
-              >
-                Afra Tech Point isn't just a gadget store; it's a bridge between humanity and the technology of tomorrow.
-              </motion.p>
-            </div>
-          </div>
+      <main className="w-full max-w-[1040px] mx-auto px-4 sm:px-6 md:px-8 py-12 sm:py-16 md:py-20 flex-1 space-y-16 sm:space-y-20">
+        {/* Hero */}
+        <section className="max-w-2xl space-y-5">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-[11px] font-semibold tracking-wide">
+            About {storeName}
+          </span>
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-950 tracking-tight leading-[1.12]">
+            Everyday tech, curated with care and delivered across Bangladesh.
+          </h1>
+          <p className="text-gray-600 text-base sm:text-lg leading-relaxed">
+            {storeName} is a {contactAddress}-based online store built to make buying
+            authentic gadgets, smart accessories, and digital essentials simple,
+            transparent, and dependable.
+          </p>
         </section>
 
-        {/* Mission & Vision */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 mb-20 md:mb-32 px-2 md:px-4">
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-          >
-            <span className="text-blue-600 font-bold text-[10px] uppercase tracking-widest mb-3 md:mb-4 inline-block">Our Mission</span>
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4 md:mb-6 leading-tight tracking-tight uppercase">EMPOWERING <br/>EVERYONE.</h2>
-            <p className="text-gray-500 text-sm leading-relaxed font-medium">
-              We started with a simple vision: to make high-end technology accessible and understandable. Technology should be a tool that enhances life, not a barrier that complicates it. Our team works tirelessly to curate the finest gadgets that blend performance with premium design.
+        {/* Key Facts Strip */}
+        <section className="grid grid-cols-2 sm:grid-cols-4 gap-6 py-8 border-y border-gray-100">
+          {HIGHLIGHTS.map((item) => (
+            <div key={item.label} className="space-y-1">
+              <p className="text-2xl sm:text-3xl font-bold text-gray-950 tracking-tight">
+                {item.value}
+              </p>
+              <p className="text-xs sm:text-sm text-gray-500 font-medium">
+                {item.label}
+              </p>
+            </div>
+          ))}
+        </section>
+
+        {/* Story & How We Work */}
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 items-start">
+          <div className="md:col-span-6 space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-400">
+              Our Story
+            </h2>
+            <h3 className="text-2xl sm:text-3xl font-bold text-gray-950 tracking-tight leading-snug">
+              Built for shoppers who want quality without the guesswork.
+            </h3>
+            <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
+              Shopping for tech online shouldn&apos;t feel risky. We started {storeName}{" "}
+              in 2024 with a straightforward goal: bring reliable everyday devices—from
+              wireless audio and smartwatches to power accessories and digital
+              products—into one clean store you can actually trust.
             </p>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            className="bg-gray-50 rounded-[2rem] p-10 border border-gray-100"
-          >
-            <div className="grid grid-cols-1 gap-8">
-              {[
-                { icon: <ShieldCheck className="text-green-500" />, title: "Trusted Quality", desc: "Every product is tested for performance and durability." },
-                { icon: <Zap className="text-yellow-500" />, title: "Cutting Edge", desc: "We bring the future to your doorstep before anywhere else." }
-              ].map((item, i) => (
-                <div key={i} className="flex gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center shrink-0">
-                    {item.icon}
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-gray-900 mb-1">{item.title}</h4>
-                    <p className="text-gray-500 text-sm font-medium">{item.desc}</p>
-                  </div>
+            <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
+              Every item we list is carefully selected for practical value, checked
+              before shipping, and backed by clear communication from order placement
+              to doorstep delivery.
+            </p>
+          </div>
+
+          <div className="md:col-span-6 bg-gray-50/80 border border-gray-100 rounded-2xl p-6 sm:p-8 space-y-6">
+            <h3 className="text-sm font-semibold text-gray-950">
+              How we keep shopping simple
+            </h3>
+
+            <div className="space-y-5">
+              <div className="flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-xl bg-white border border-gray-200/80 flex items-center justify-center shrink-0 text-gray-900">
+                  <PackageCheck size={17} />
                 </div>
-              ))}
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Inspected before dispatch
+                  </p>
+                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
+                    Every physical order is verified and securely packed before it
+                    leaves our hands.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-xl bg-white border border-gray-200/80 flex items-center justify-center shrink-0 text-gray-900">
+                  <CreditCard size={17} />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Flexible local payments
+                  </p>
+                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
+                    Pay with Cash on Delivery, bKash, Nagad, or Rocket with clear
+                    confirmation.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-xl bg-white border border-gray-200/80 flex items-center justify-center shrink-0 text-gray-900">
+                  <CheckCircle2 size={17} />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Straightforward returns
+                  </p>
+                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
+                    7-day return and replacement support for unused physical items in
+                    original packaging.
+                  </p>
+                </div>
+              </div>
             </div>
-          </motion.div>
+          </div>
         </section>
 
-        <section className="mb-32">
-          <div className="text-center mb-16">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4 tracking-tight">What Drives Us.</h2>
-            <p className="text-gray-500 text-sm font-medium">Core principles that define Afra Tech Point.</p>
+        {/* Core Principles */}
+        <section className="space-y-8">
+          <div className="space-y-1.5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-400">
+              Why {storeName}
+            </h2>
+            <p className="text-2xl font-bold text-gray-950 tracking-tight">
+              What you can always expect from us
+            </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              { icon: <Target className="text-blue-500" />, title: "Innovation", desc: "Constant search for the next big thing in tech." },
-              { icon: <Users className="text-purple-500" />, title: "Customer First", desc: "Your experience is our top priority." },
-              { icon: <ShieldCheck className="text-green-500" />, title: "Elegance", desc: "Design-conscious products that look as good as they work." }
-            ].map((value, i) => (
-              <motion.div 
-                key={i}
-                whileHover={{ y: -10 }}
-                className="bg-white p-10 rounded-[2rem] border border-gray-100 shadow-sm text-center"
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            {PRINCIPLES.map(({ icon: Icon, title, description }) => (
+              <div
+                key={title}
+                className="rounded-2xl border border-gray-100 bg-white p-6 space-y-3 hover:border-gray-200 transition-colors"
               >
-                <div className="w-14 h-14 rounded-2xl bg-gray-50 flex items-center justify-center text-black mx-auto mb-6">
-                  {value.icon}
+                <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-900">
+                  <Icon size={18} />
                 </div>
-                <h3 className="text-base font-bold text-gray-900 mb-3 uppercase tracking-tight">{value.title}</h3>
-                <p className="text-gray-500 text-xs font-medium leading-relaxed">{value.desc}</p>
-              </motion.div>
+                <h3 className="text-base font-semibold text-gray-950">{title}</h3>
+                <p className="text-sm text-gray-500 leading-relaxed">
+                  {description}
+                </p>
+              </div>
             ))}
           </div>
         </section>
 
-        {/* CTA */}
-        <section className="mb-20">
-          <div className="bg-black rounded-[2rem] md:rounded-[2.5rem] p-10 md:p-20 text-center relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-32 -mt-32 blur-3xl"></div>
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/5 rounded-full -ml-32 -mb-32 blur-3xl"></div>
-            <h2 className="text-2xl md:text-4xl font-bold text-white mb-6 md:mb-8 tracking-tight z-10 relative">Ready to Experience <br className="hidden md:block"/> the Future?</h2>
-            <Link 
+        {/* Minimal CTA */}
+        <section className="rounded-2xl bg-gray-950 text-white p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-lg">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Ready to explore our collection?
+            </h2>
+            <p className="text-sm text-gray-400">
+              Browse the latest arrivals or reach out anytime at{" "}
+              <a
+                href={`mailto:${contactEmail}`}
+                className="text-white underline underline-offset-4 hover:opacity-80"
+              >
+                {contactEmail}
+              </a>
+              .
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
               href="/shop"
-              className="bg-white text-black px-8 md:px-12 py-4 md:py-6 rounded-2xl font-black text-xs md:text-sm inline-flex items-center gap-4 hover:scale-105 active:scale-95 transition-all shadow-2xl z-10 relative group uppercase tracking-[0.2em]"
+              className="h-11 px-5 rounded-xl bg-white text-gray-950 hover:bg-gray-100 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
-              Start Shopping
-              <ArrowUpRight size={20} className="group-hover:rotate-45 transition-transform" />
+              Browse Shop <ArrowRight size={15} />
+            </Link>
+            <Link
+              href="/contact"
+              className="h-11 px-5 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/15 text-sm font-semibold inline-flex items-center transition-colors"
+            >
+              Contact Us
             </Link>
           </div>
         </section>
-
-      </div>
+      </main>
 
       <Footer />
-      {/* CartSidebar is now managed by global UI state in layout.tsx, but some pages might still need to trigger it if not through navbar */}
     </div>
   );
 }
