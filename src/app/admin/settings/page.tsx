@@ -23,7 +23,6 @@ import {
   isValidAdSensePublisherId,
   isValidAdSenseSlotId,
   normalizeAdSensePublisherId,
-  toAdsTxtLine,
 } from "@/lib/adsense";
 
 interface NavItem {
@@ -591,7 +590,6 @@ export default function AdminSettings() {
 
   const normalizedAdSenseId = normalizeAdSensePublisherId(adsensePublisherId);
   const isPubIdValid = isValidAdSensePublisherId(normalizedAdSenseId);
-  const adsTxtPreview = toAdsTxtLine(normalizedAdSenseId);
 
   return (
     <form onSubmit={handleSave} className="w-full space-y-6 pb-12">
@@ -980,123 +978,97 @@ export default function AdminSettings() {
       {activeTab === "adsense" && (
         <div className="space-y-6">
           <div className="bg-white rounded-2xl border border-gray-200/80 divide-y divide-gray-100">
-            {/* Enable AdSense Toggle */}
             <div className="px-5 py-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-gray-950">Enable Google AdSense</p>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Loads the AdSense verification script and ads on public storefront pages.
-                </p>
-              </div>
+              <p className="text-sm font-medium text-gray-900">Enable Google AdSense</p>
               <Switch
                 checked={adsenseEnabled}
                 onChange={() => setAdsenseEnabled((prev) => !prev)}
               />
             </div>
 
-            {/* Publisher ID */}
-            <div className="p-5 space-y-2.5">
+            <div className="p-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-medium text-gray-700">
-                  Google AdSense Publisher ID
+                  Publisher ID
                 </label>
-                {adsensePublisherId.trim() !== "" && (
-                  isPubIdValid ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                      <CheckCircle2 size={12} /> Valid format
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                      <AlertCircle size={12} /> Must be ca-pub- + 16 digits
-                    </span>
-                  )
-                )}
+                <div className="flex items-center gap-3">
+                  {adsensePublisherId.trim() !== "" && (
+                    isPubIdValid ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                        <CheckCircle2 size={12} /> Valid
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                        <AlertCircle size={12} /> Invalid format
+                      </span>
+                    )
+                  )}
+                  {isPubIdValid && (
+                    <a
+                      href="/ads.txt"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-black"
+                    >
+                      ads.txt <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
               </div>
 
               <input
                 type="text"
                 value={adsensePublisherId}
                 onChange={(e) => setAdsensePublisherId(e.target.value)}
-                placeholder="ca-pub-1234567890123456"
+                placeholder="ca-pub-XXXXXXXXXXXXXXXX"
                 className={cn(INPUT, "font-mono")}
               />
-              <p className="text-xs text-gray-500">
-                Find this in Google AdSense &rarr; Account &rarr; Account information. Saving a valid ID automatically activates your{" "}
-                <code className="text-[11px] bg-gray-100 px-1.5 py-0.5 rounded">/ads.txt</code> file and{" "}
-                <code className="text-[11px] bg-gray-100 px-1.5 py-0.5 rounded">google-adsense-account</code> meta tag.
-              </p>
-            </div>
-
-            {/* Dynamic ads.txt Preview */}
-            <div className="p-5 space-y-2.5 bg-gray-50/50">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-gray-900">
-                  Dynamic /ads.txt Preview
-                </span>
-                <a
-                  href="/ads.txt"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-black underline underline-offset-2"
-                >
-                  Open /ads.txt <ExternalLink size={12} />
-                </a>
-              </div>
-              <pre className="w-full overflow-x-auto px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-xs font-mono text-gray-800">
-                {adsTxtPreview || "# Enter a valid ca-pub-XXXXXXXXXXXXXXXX ID and click Save Changes"}
-              </pre>
             </div>
           </div>
 
-          {/* Optional Manual Ad Slot IDs */}
           <div className="bg-white rounded-2xl border border-gray-200/80">
             <div className="px-5 py-3.5 border-b border-gray-100">
-              <h2 className="text-sm font-semibold text-gray-950">
-                Manual Ad Unit Slots (Optional)
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Leave blank to rely solely on Google Auto Ads. Paste numeric Ad Unit IDs (from AdSense &rarr; Ads &rarr; By ad unit) to show responsive display banners in clean storefront locations.
-              </p>
+              <h2 className="text-sm font-semibold text-gray-950">Ad Slots</h2>
             </div>
             <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-gray-700">
-                  Home Page Banner Slot ID
+                  Home Slot ID
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={adsenseHomeSlot}
                   onChange={(e) => setAdsenseHomeSlot(e.target.value)}
-                  placeholder="e.g. 1234567890"
+                  placeholder="Optional"
                   className={cn(INPUT, "font-mono")}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-gray-700">
-                  Shop Page Banner Slot ID
+                  Shop Slot ID
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={adsenseShopSlot}
                   onChange={(e) => setAdsenseShopSlot(e.target.value)}
-                  placeholder="e.g. 2345678901"
+                  placeholder="Optional"
                   className={cn(INPUT, "font-mono")}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-gray-700">
-                  Product Page Banner Slot ID
+                  Product Slot ID
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={adsenseProductSlot}
                   onChange={(e) => setAdsenseProductSlot(e.target.value)}
-                  placeholder="e.g. 3456789012"
+                  placeholder="Optional"
                   className={cn(INPUT, "font-mono")}
                 />
               </div>
