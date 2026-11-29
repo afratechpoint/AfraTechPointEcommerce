@@ -98,6 +98,7 @@ const settingsUpdateSchema = z
         z.object({
           id: z.string().trim().max(64),
           title: z.string().trim().max(200).optional().default(""),
+          description: z.string().trim().max(500).optional().default(""),
           subtitle: z.string().trim().max(500).optional().default(""),
           imageUrl: z
             .string()
@@ -167,6 +168,17 @@ export async function PUT(request: NextRequest) {
     }
 
     const data = { ...parsed.data, themeId: "midnight" } as Record<string, any>;
+    if (Array.isArray(data.banners)) {
+      data.banners = data.banners.map((b: any) => {
+        const desc = String(b.description || b.subtitle || "").trim();
+        return {
+          ...b,
+          description: desc,
+          subtitle: desc,
+          linkUrl: String(b.linkUrl || "").trim() || "/shop",
+        };
+      });
+    }
     if (Array.isArray(data.navLinks)) {
       data.navLinks = data.navLinks.filter(
         (l: any) =>

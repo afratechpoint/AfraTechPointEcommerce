@@ -75,7 +75,8 @@ export default function HeroSlider({ banners }: HeroSliderProps) {
 
   if (slides.length === 0) return null;
 
-  const slide = slides[currentSlide];
+  const safeIndex = currentSlide < slides.length ? currentSlide : 0;
+  const slide = slides[safeIndex];
 
   return (
     <div
@@ -132,16 +133,18 @@ export default function HeroSlider({ banners }: HeroSliderProps) {
                   aria-label={slide.title}
                   className="relative block aspect-square w-full max-w-[210px] sm:max-w-[250px] md:max-w-[320px] lg:max-w-[360px] rounded-2xl overflow-hidden bg-gray-50 border border-gray-100"
                 >
-                  <Image
-                    src={`${slide.image}${slide.image.includes("?") ? "&" : "?"}tr=w-900,f-auto,q-85`}
-                    alt={slide.title}
-                    fill
-                    unoptimized={true}
-                    loading={currentSlide === 0 ? "eager" : "lazy"}
-                    fetchPriority={currentSlide === 0 ? "high" : "low"}
-                    sizes="(max-width: 640px) 60vw, (max-width: 1024px) 38vw, 360px"
-                    className="object-cover transition-transform duration-500 hover:scale-[1.03]"
-                  />
+                  {slide.image && (
+                    <Image
+                      src={`${slide.image}${slide.image.includes("?") ? "&" : "?"}tr=w-900,f-auto,q-85`}
+                      alt={slide.title}
+                      fill
+                      unoptimized={true}
+                      loading={safeIndex === 0 ? "eager" : "lazy"}
+                      fetchPriority={safeIndex === 0 ? "high" : "low"}
+                      sizes="(max-width: 640px) 60vw, (max-width: 1024px) 38vw, 360px"
+                      className="object-cover transition-transform duration-500 hover:scale-[1.03]"
+                    />
+                  )}
                 </Link>
               </div>
             </motion.div>
@@ -161,7 +164,7 @@ export default function HeroSlider({ banners }: HeroSliderProps) {
                   aria-label={`Slide ${i + 1}`}
                   className={cn(
                     "h-1.5 rounded-full transition-all duration-300 cursor-pointer",
-                    currentSlide === i
+                    currentSlide === i || safeIndex === i
                       ? "w-6 bg-gray-900"
                       : "w-1.5 bg-gray-300 hover:bg-gray-400"
                   )}

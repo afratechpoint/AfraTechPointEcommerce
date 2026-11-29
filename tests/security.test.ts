@@ -1779,4 +1779,37 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.equal(finalSessions.find((s: any) => s.status === "active").sessionId, SID_PHONE_A);
     assert.equal(finalSessions.filter((s: any) => s.status === "revoked").length, 2);
   });
+
+  it("18. Preserves hero banner description and subtitle fields through PUT /api/settings", async () => {
+    const putRes = await putSettings(
+      makeJsonRequest(
+        "http://localhost:3000/api/settings",
+        "PUT",
+        {
+          banners: [
+            {
+              id: "banner_prod_1",
+              title: "HOCO EQ34 Plus Headset",
+              description: "Crystal clear ANC+ENC wireless earbuds with 28-hour battery.",
+              imageUrl: "https://ik.imagekit.io/demo/hoco.png",
+              linkUrl: "/shop/prod_123",
+            },
+          ],
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(putRes.status, 200);
+    const saved = await putRes.json();
+    assert.equal(saved.banners.length, 1);
+    assert.equal(
+      saved.banners[0].description,
+      "Crystal clear ANC+ENC wireless earbuds with 28-hour battery."
+    );
+    assert.equal(
+      saved.banners[0].subtitle,
+      "Crystal clear ANC+ENC wireless earbuds with 28-hour battery."
+    );
+    assert.equal(saved.banners[0].linkUrl, "/shop/prod_123");
+  });
 });

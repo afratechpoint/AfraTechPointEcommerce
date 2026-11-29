@@ -15,6 +15,9 @@ import {
   Clock,
   ChevronUp,
   ChevronDown,
+  Package,
+  Search,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -28,6 +31,32 @@ interface BannerItem {
   description: string;
   imageUrl: string;
   linkUrl: string;
+}
+
+interface PickerProduct {
+  id: string;
+  name: string;
+  description?: string;
+  image?: string;
+  gallery?: string[];
+  category?: string;
+  price?: number;
+  regularPrice?: number;
+  salePrice?: number;
+  productKind?: "physical" | "virtual";
+}
+
+function buildShortBannerDescription(raw?: string, maxLen = 220): string {
+  const clean = String(raw || "")
+    .replace(/\s*\n+\s*/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!clean) return "";
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > Math.floor(maxLen * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,;:\-–—]+$/, "").trim()}…`;
 }
 
 interface CategoryItem {
@@ -78,11 +107,26 @@ export default function AdminShopPage() {
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
   const [activeBannerId, setActiveBannerId] = useState<string | null>(null);
 
+  // Add from Product Modal State
+  const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
+  const [productsList, setProductsList] = useState<PickerProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+
   useEffect(() => {
     authenticatedFetch("/api/settings")
       .then((res) => res.json())
       .then((data) => {
-        setBanners(Array.isArray(data.banners) ? data.banners : []);
+        const rawBanners = Array.isArray(data.banners) ? data.banners : [];
+        setBanners(
+          rawBanners.map((b: any) => ({
+            id: String(b.id || Date.now()),
+            title: String(b.title || ""),
+            description: String(b.description || b.subtitle || ""),
+            imageUrl: String(b.imageUrl || ""),
+            linkUrl: String(b.linkUrl || ""),
+          }))
+        );
         setCategories(Array.isArray(data.categories) ? data.categories : []);
         setContactEmail(data.contactEmail || "");
         setContactPhone(data.contactPhone || "");
@@ -163,7 +207,16 @@ export default function AdminShopPage() {
 
       if (res.ok) {
         const updated = await res.json();
-        setBanners(Array.isArray(updated.banners) ? updated.banners : banners);
+        const savedBanners = Array.isArray(updated.banners)
+          ? updated.banners.map((b: any) => ({
+              id: String(b.id || Date.now()),
+              title: String(b.title || ""),
+              description: String(b.description || b.subtitle || ""),
+              imageUrl: String(b.imageUrl || ""),
+              linkUrl: String(b.linkUrl || ""),
+            }))
+          : banners;
+        setBanners(savedBanners);
         setCategories(Array.isArray(updated.categories) ? updated.categories : cleanedCategories);
         toast.success("Shop configuration saved");
       } else {
@@ -176,12 +229,45 @@ export default function AdminShopPage() {
     }
   };
 
-  // Banner Handlers
+  // Banner Handlers (always prepend new banners to the TOP of the list)
   const addBanner = () => {
     setBanners((prev) => [
-      ...prev,
       { id: Date.now().toString(), title: "", description: "", imageUrl: "", linkUrl: "" },
+      ...prev,
     ]);
+  };
+
+  const openProductPicker = async () => {
+    setProductSearch("");
+    setIsProductPickerOpen(true);
+    if (productsList.length > 0) return;
+    setProductsLoading(true);
+    try {
+      const res = await authenticatedFetch("/api/products", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setProductsList(data);
+        }
+      }
+    } catch {
+      toast.error("Failed to load products");
+    } finally {
+      setProductsLoading(false);
+    }
+  };
+
+  const addBannerFromProduct = (product: PickerProduct) => {
+    const newBanner: BannerItem = {
+      id: Date.now().toString(),
+      title: String(product.name || "").trim().slice(0, 80),
+      description: buildShortBannerDescription(product.description, 260),
+      imageUrl: String(product.image || product.gallery?.[0] || "").trim(),
+      linkUrl: `/shop/${product.id}`,
+    };
+    setBanners((prev) => [newBanner, ...prev]);
+    setIsProductPickerOpen(false);
+    toast.success(`Added "${product.name}" to top of banners. Click Save Changes to publish.`);
   };
 
   const updateBanner = (id: string, field: keyof BannerItem, value: string) => {
@@ -311,13 +397,22 @@ export default function AdminShopPage() {
                 Slides displayed in the hero carousel on the storefront homepage.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={addBanner}
-              className="h-9 px-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer"
-            >
-              <Plus size={14} /> Add Banner
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={openProductPicker}
+                className="h-9 px-3.5 rounded-xl bg-black hover:bg-gray-900 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Package size={14} /> Add from Product
+              </button>
+              <button
+                type="button"
+                onClick={addBanner}
+                className="h-9 px-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus size={14} /> Add Banner
+              </button>
+            </div>
           </div>
 
           <div className="p-5 space-y-4">
@@ -326,15 +421,24 @@ export default function AdminShopPage() {
                 <ImageIcon size={24} className="mx-auto text-gray-300 mb-2" />
                 <p className="text-sm font-medium text-gray-700">No banners added yet</p>
                 <p className="text-xs text-gray-400 mt-0.5 mb-4">
-                  Add a slide to showcase featured products or promotions.
+                  Add a custom slide or import directly from an existing product.
                 </p>
-                <button
-                  type="button"
-                  onClick={addBanner}
-                  className="h-9 px-4 rounded-xl bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-gray-900 transition-colors cursor-pointer"
-                >
-                  <Plus size={14} /> Add First Banner
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={openProductPicker}
+                    className="h-9 px-4 rounded-xl bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-gray-900 transition-colors cursor-pointer"
+                  >
+                    <Package size={14} /> Add from Product
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addBanner}
+                    className="h-9 px-4 rounded-xl border border-gray-200 bg-white text-gray-900 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-gray-50 transition-colors cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Blank Banner
+                  </button>
+                </div>
               </div>
             ) : (
               banners.map((banner, index) => (
@@ -784,6 +888,135 @@ export default function AdminShopPage() {
           setActiveBannerId(null);
         }}
       />
+
+      {/* Add from Product Modal */}
+      {isProductPickerOpen && (
+        <div
+          className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setIsProductPickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[82dvh] bg-white rounded-2xl border border-gray-200 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-gray-950">Add Banner from Product</h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Choose a product to auto-fill headline, description, image, and product URL.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProductPickerOpen(false)}
+                aria-label="Close product picker"
+                className="w-8 h-8 rounded-lg border border-gray-200 text-gray-500 hover:text-black hover:bg-gray-50 flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Search Input */}
+            <div className="px-5 py-3 border-b border-gray-100 bg-gray-50/60">
+              <div className="relative">
+                <Search
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="text"
+                  autoFocus
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Search product by name or category…"
+                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-white border border-gray-200 focus:border-black outline-none text-sm text-gray-900 placeholder:text-gray-400"
+                />
+              </div>
+            </div>
+
+            {/* Product List */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              {productsLoading ? (
+                <div className="py-16 flex items-center justify-center text-gray-400">
+                  <Loader2 size={24} className="animate-spin" />
+                </div>
+              ) : (() => {
+                const q = productSearch.trim().toLowerCase();
+                const filtered = productsList.filter((p) => {
+                  if (!q) return true;
+                  return (
+                    String(p.name || "").toLowerCase().includes(q) ||
+                    String(p.category || "").toLowerCase().includes(q)
+                  );
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="py-14 text-center text-gray-400">
+                      <Package size={24} className="mx-auto mb-2 opacity-40" />
+                      <p className="text-sm font-medium text-gray-600">No matching products found</p>
+                    </div>
+                  );
+                }
+
+                return filtered.map((prod) => {
+                  const price = prod.salePrice ?? prod.regularPrice ?? prod.price ?? 0;
+                  const shortDesc = buildShortBannerDescription(prod.description, 110);
+                  return (
+                    <button
+                      key={prod.id}
+                      type="button"
+                      onClick={() => addBannerFromProduct(prod)}
+                      className="w-full p-3 rounded-xl border border-gray-200/80 bg-white hover:border-black hover:bg-gray-50/70 transition-all flex items-center gap-3.5 text-left cursor-pointer group"
+                    >
+                      <div className="w-14 h-14 rounded-xl bg-gray-50 border border-gray-100 overflow-hidden shrink-0 flex items-center justify-center">
+                        {prod.image ? (
+                          <img
+                            src={prod.image}
+                            alt={prod.name}
+                            className="w-full h-full object-contain p-1"
+                          />
+                        ) : (
+                          <Package size={18} className="text-gray-300" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-semibold text-gray-900 truncate">
+                            {prod.name}
+                          </p>
+                          {prod.productKind === "virtual" && (
+                            <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                              Digital
+                            </span>
+                          )}
+                        </div>
+                        {shortDesc ? (
+                          <p className="text-xs text-gray-500 truncate mt-0.5">{shortDesc}</p>
+                        ) : (
+                          <p className="text-xs text-gray-400 italic mt-0.5">No description</p>
+                        )}
+                        <p className="text-[11px] text-gray-400 mt-1">
+                          {prod.category || "General"} ·{" "}
+                          <span className="font-semibold text-gray-700">
+                            ৳{Number(price).toFixed(0)}
+                          </span>
+                        </p>
+                      </div>
+
+                      <span className="shrink-0 h-8 px-3 rounded-lg bg-gray-100 group-hover:bg-black group-hover:text-white text-gray-700 text-xs font-semibold inline-flex items-center transition-colors">
+                        Select
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

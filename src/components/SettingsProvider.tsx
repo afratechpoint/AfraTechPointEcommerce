@@ -20,7 +20,8 @@ export interface SocialLink {
 export interface BannerItem {
   id: string;
   title: string;
-  subtitle: string;
+  description?: string;
+  subtitle?: string;
   imageUrl: string;
   linkUrl: string;
 }
