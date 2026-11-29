@@ -12,7 +12,7 @@ import {
   sendPasswordReset,
 } from "@/lib/firebase/auth";
 import { syncUserToFirestore } from "@/app/actions/auth";
-import { useRealtime } from "@/lib/realtime-client";
+import { broadcastRealtime, useRealtime } from "@/lib/realtime-client";
 
 const SESSION_ID_RE = /^[a-zA-Z0-9_-]{16,64}$/;
 
@@ -61,28 +61,62 @@ async function detectClientDeviceHints(): Promise<{ isPwa: boolean; modelHint?: 
 }
 
 /**
- * Reads exact device coordinates silently ONLY when the user has already granted
- * browser Geolocation permission (never triggers an unexpected prompt).
+ * Automatically reads accurate device coordinates via browser Geolocation API.
+ * - If permission is already "granted": reads silently on every sync.
+ * - If permission is "prompt": triggers once per browser tab session automatically
+ *   so users never have to click a manual location button.
+ * - If permission is "denied": skips cleanly and lets server IP geolocation handle it.
  */
-async function trySilentBrowserCoordinates(): Promise<{ lat: number; lon: number } | undefined> {
-  if (typeof window === "undefined" || !("geolocation" in navigator)) return undefined;
+async function tryAutoBrowserCoordinates(): Promise<
+  { lat: number; lon: number; accuracy: number } | undefined
+> {
+  if (typeof window === "undefined" || !window.isSecureContext || !("geolocation" in navigator)) {
+    return undefined;
+  }
+
   try {
     const perms = (navigator as any).permissions;
-    if (!perms || typeof perms.query !== "function") return undefined;
-    const status = await perms.query({ name: "geolocation" });
-    if (status?.state !== "granted") return undefined;
+    if (perms && typeof perms.query === "function") {
+      const status = await perms.query({ name: "geolocation" }).catch(() => null);
+      if (status?.state === "denied") return undefined;
+      if (status?.state === "prompt") {
+        // Prompt at most once per tab session so we never nag if dismissed
+        if (sessionStorage.getItem("afra_geo_auto_prompted") === "1") {
+          return undefined;
+        }
+        sessionStorage.setItem("afra_geo_auto_prompted", "1");
+      }
+    } else {
+      if (sessionStorage.getItem("afra_geo_auto_prompted") === "1") {
+        return undefined;
+      }
+      sessionStorage.setItem("afra_geo_auto_prompted", "1");
+    }
 
-    return await new Promise<{ lat: number; lon: number } | undefined>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          resolve({
-            lat: pos.coords.latitude,
-            lon: pos.coords.longitude,
-          }),
-        () => resolve(undefined),
-        { enableHighAccuracy: true, timeout: 4500, maximumAge: 10 * 60 * 1000 }
-      );
-    });
+    const requestPos = (highAccuracy: boolean) =>
+      new Promise<{ lat: number; lon: number; accuracy: number } | null>((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) =>
+            resolve({
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              accuracy: Number(pos.coords.accuracy) || 0,
+            }),
+          () => resolve(null),
+          {
+            enableHighAccuracy: highAccuracy,
+            timeout: highAccuracy ? 7000 : 8000,
+            maximumAge: 5 * 60 * 1000,
+          }
+        );
+      });
+
+    const precise = await requestPos(true);
+    if (precise) return precise;
+
+    // Fallback for devices without GPS hardware (e.g. Wi-Fi laptops)
+    const networkPos = await requestPos(false);
+    return networkPos || undefined;
   } catch {
     return undefined;
   }
@@ -110,7 +144,6 @@ interface AuthContextValue {
   displayName: string | null;
   photoURL: string | null;
   currentSessionId: string | null;
-  verifyExactDeviceLocation: () => Promise<{ ok: boolean; location?: string; error?: string }>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   googleSignIn: () => Promise<GoogleSignInOutcome>;
@@ -194,10 +227,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const [hints, silentCoords] = await Promise.all([
-          detectClientDeviceHints(),
-          trySilentBrowserCoordinates(),
-        ]);
+        const hints = await detectClientDeviceHints();
+
+        // 1. Register / refresh session immediately with IP + device metadata (instant, non-blocking)
         const res = await fetch("/api/account/sessions", {
           method: "POST",
           headers: {
@@ -208,7 +240,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             sessionId,
             isPwa: hints.isPwa,
             modelHint: hints.modelHint,
-            ...(silentCoords ? { coordinates: silentCoords } : {}),
           }),
         });
 
@@ -217,6 +248,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (body?.code === "SESSION_REVOKED" || body?.revoked) {
             await enforceRemoteLogout(firebaseUser.uid);
           }
+          return;
+        }
+
+        // 2. Automatically refine location in the background using device geolocation
+        //    (accurate GPS/Wi-Fi only; inaccurate >5km PC guesses are automatically ignored server-side)
+        const autoCoords = await tryAutoBrowserCoordinates();
+        if (autoCoords && auth.currentUser?.uid === firebaseUser.uid) {
+          const freshToken = await firebaseUser.getIdToken().catch(() => idToken);
+          const geoRes = await fetch("/api/account/sessions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${freshToken}`,
+            },
+            body: JSON.stringify({
+              sessionId,
+              isPwa: hints.isPwa,
+              modelHint: hints.modelHint,
+              coordinates: autoCoords,
+              refreshLocation: true,
+            }),
+          }).catch(() => null);
+          if (geoRes?.ok) {
+            broadcastRealtime("sessions");
+          }
         }
       } catch {
         // Silent — never disrupt browsing on transient network hiccups
@@ -224,92 +280,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [enforceRemoteLogout]
   );
-
-  const verifyExactDeviceLocation = useCallback(async (): Promise<{
-    ok: boolean;
-    location?: string;
-    error?: string;
-  }> => {
-    const current = auth.currentUser;
-    if (!current || typeof window === "undefined") {
-      return { ok: false, error: "Please sign in first." };
-    }
-    if (!window.isSecureContext) {
-      return {
-        ok: false,
-        error: "Location permission requires HTTPS. Please open afratechpoint.shop to verify exact location.",
-      };
-    }
-    if (!("geolocation" in navigator)) {
-      return { ok: false, error: "Location access is not supported on this browser." };
-    }
-
-    const sessionId = getOrCreateDeviceSessionId(current.uid);
-    if (!sessionId) return { ok: false, error: "Unable to identify this device." };
-
-    const requestPosition = (highAccuracy: boolean) =>
-      new Promise<{ lat: number; lon: number } | { code: number; msg: string }>((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-          (err) => resolve({ code: err.code, msg: err.message || "" }),
-          {
-            enableHighAccuracy: highAccuracy,
-            timeout: highAccuracy ? 10000 : 12000,
-            maximumAge: 60 * 1000,
-          }
-        );
-      });
-
-    // Call getCurrentPosition synchronously inside user click so iOS/Android/Desktop show the native prompt!
-    let coords = await requestPosition(true);
-
-    // Desktop PCs without GPS hardware sometimes fail highAccuracy -> fall back to Wi-Fi/network location
-    if ("code" in coords && coords.code !== 1) {
-      coords = await requestPosition(false);
-    }
-
-    if ("code" in coords) {
-      if (coords.code === 1) {
-        return {
-          ok: false,
-          error:
-            "Location permission is blocked. Tap the lock/settings icon in your browser address bar → Location → Allow, then try again.",
-        };
-      }
-      if (coords.code === 3) {
-        return { ok: false, error: "Location request timed out. Please turn on device GPS/Location and try again." };
-      }
-      return { ok: false, error: "Could not detect your device location. Please ensure device Location is turned on." };
-    }
-
-    try {
-      const [idToken, hints] = await Promise.all([
-        current.getIdToken(),
-        detectClientDeviceHints(),
-      ]);
-      const res = await fetch("/api/account/sessions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          sessionId,
-          isPwa: hints.isPwa,
-          modelHint: hints.modelHint,
-          coordinates: coords,
-          refreshLocation: true,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { ok: false, error: data.error || "Failed to update location." };
-      }
-      return { ok: true, location: data.session?.location };
-    } catch {
-      return { ok: false, error: "Network error while updating location." };
-    }
-  }, []);
 
   const syncSignedInUser = useCallback(async (firebaseUser: User | null) => {
     setUser(firebaseUser);
@@ -532,7 +502,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         displayName,
         photoURL,
         currentSessionId,
-        verifyExactDeviceLocation,
         signIn,
         signUp,
         googleSignIn,

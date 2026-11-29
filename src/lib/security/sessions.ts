@@ -161,7 +161,52 @@ export async function reverseGeocodeCoordinates(
     };
   }
 
-  // 1. Primary: BigDataCloud free reverse geocode (fast, structured, no API key needed)
+  // 1. Primary: OpenStreetMap Nominatim (detailed suburb/thana/upazila/city accuracy)
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${encodeURIComponent(
+      lat.toFixed(5)
+    )}&lon=${encodeURIComponent(lon.toFixed(5))}&accept-language=en`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(2500),
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "AfraTechPoint-Security/1.0 (https://afratechpoint.shop)",
+      },
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      const addr = data?.address || {};
+      const area = String(
+        addr.suburb ||
+          addr.neighbourhood ||
+          addr.quarter ||
+          addr.city_district ||
+          addr.town ||
+          addr.village ||
+          ""
+      )
+        .trim()
+        .slice(0, 60);
+      const city = String(
+        addr.city || addr.municipality || addr.state_district || addr.county || addr.state || ""
+      )
+        .trim()
+        .slice(0, 60);
+      const country = String(addr.country || "").trim().slice(0, 60);
+      const location = dedupeLocationParts([area, city, country]);
+      if (location) {
+        return {
+          city: dedupeLocationParts([area, city]) || city || area,
+          country,
+          location,
+        };
+      }
+    }
+  } catch {
+    // Fall through to BigDataCloud
+  }
+
+  // 2. Fallback: BigDataCloud free reverse geocode
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
       lat.toFixed(5)
@@ -184,45 +229,6 @@ export async function reverseGeocodeCoordinates(
             location,
           };
         }
-      }
-    }
-  } catch {
-    // Fall through to Nominatim
-  }
-
-  // 2. Fallback: OpenStreetMap Nominatim
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-      lat.toFixed(5)
-    )}&lon=${encodeURIComponent(lon.toFixed(5))}&accept-language=en`;
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(2500),
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "AfraTechPoint-Security/1.0 (https://afratechpoint.shop)",
-      },
-    });
-    if (res.ok) {
-      const data = await res.json().catch(() => null);
-      const addr = data?.address || {};
-      const area = String(
-        addr.suburb || addr.neighbourhood || addr.quarter || addr.town || addr.village || ""
-      )
-        .trim()
-        .slice(0, 60);
-      const city = String(
-        addr.city || addr.state_district || addr.county || addr.state || ""
-      )
-        .trim()
-        .slice(0, 60);
-      const country = String(addr.country || "").trim().slice(0, 60);
-      const location = dedupeLocationParts([area, city, country]);
-      if (location) {
-        return {
-          city: dedupeLocationParts([area, city]) || city || area,
-          country,
-          location,
-        };
       }
     }
   } catch {

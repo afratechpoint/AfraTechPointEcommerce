@@ -6,7 +6,6 @@ import {
   Tablet,
   Laptop,
   MapPin,
-  LocateFixed,
   Globe,
   Clock,
   LogOut,
@@ -79,11 +78,10 @@ export default function LoginActivityPanel({
 }: {
   onActiveCountChange?: (count: number) => void;
 }) {
-  const { user, currentSessionId, verifyExactDeviceLocation } = useAuth();
+  const { user, currentSessionId } = useAuth();
   const [sessions, setSessions] = useState<UserSessionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [locatingExact, setLocatingExact] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [confirmAllOpen, setConfirmAllOpen] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
@@ -129,26 +127,6 @@ export default function LoginActivityPanel({
   useRealtime("sessions", () => {
     fetchSessions(true);
   });
-
-  const handleVerifyExactLocation = async () => {
-    if (locatingExact) return;
-    setLocatingExact(true);
-    try {
-      const result = await verifyExactDeviceLocation();
-      if (result.ok) {
-        toast.success(
-          result.location
-            ? `Exact location updated: ${result.location}`
-            : "Exact location updated"
-        );
-        await fetchSessions(true);
-      } else {
-        toast.error(result.error || "Could not verify exact location.");
-      }
-    } finally {
-      setLocatingExact(false);
-    }
-  };
 
   const handleRevokeSession = async (session: UserSessionRecord) => {
     if (!user || revokingId) return;
@@ -384,15 +362,6 @@ export default function LoginActivityPanel({
                           <span className="font-medium text-gray-700">
                             {session.location || "Unknown Location"}
                           </span>
-                          {session.locationSource === "gps" ? (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                              Exact
-                            </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 text-[10px] font-medium">
-                              Approx. IP
-                            </span>
-                          )}
                         </span>
 
                         {(session.ipAddress || session.ipMasked) && (
@@ -418,34 +387,9 @@ export default function LoginActivityPanel({
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-                        <p className="text-[11px] text-gray-400">
-                          Signed in {formatFullDateTime(session.createdAt)}
-                        </p>
-                        {isCurrent && (
-                          <button
-                            type="button"
-                            onClick={handleVerifyExactLocation}
-                            disabled={locatingExact}
-                            className={cn(
-                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50",
-                              session.locationSource === "gps"
-                                ? "border-gray-200 bg-white text-gray-600 hover:border-black hover:text-black"
-                                : "border-black bg-black text-white hover:bg-gray-800"
-                            )}
-                          >
-                            <LocateFixed
-                              size={12}
-                              className={locatingExact ? "animate-spin" : ""}
-                            />
-                            {locatingExact
-                              ? "Detecting exact location..."
-                              : session.locationSource === "gps"
-                              ? "Update exact location"
-                              : "Allow exact location"}
-                          </button>
-                        )}
-                      </div>
+                      <p className="text-[11px] text-gray-400">
+                        Signed in {formatFullDateTime(session.createdAt)}
+                      </p>
                     </div>
                   </div>
 

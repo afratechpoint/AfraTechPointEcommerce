@@ -31,6 +31,7 @@ const registerSessionSchema = z.object({
     .object({
       lat: z.number().min(-90).max(90),
       lon: z.number().min(-180).max(180),
+      accuracy: z.number().min(0).max(10000000).optional(),
     })
     .optional(),
 });
@@ -161,8 +162,14 @@ export async function POST(req: NextRequest) {
     let resolvedSource: LocationSource = existing?.locationSource === "gps" ? "gps" : "ip";
     let resolvedIsp = existing?.isp || "";
 
-    // Priority 1: Exact browser GPS / Wi-Fi coordinates (true user location!)
-    if (coordinates) {
+    // Priority 1: Exact browser GPS / Wi-Fi coordinates (only when genuinely accurate —
+    // rejects coarse >5km desktop/Windows IP-triangulated guesses that can point to wrong districts!)
+    const maxTrustedAccuracyMeters = deviceInfo.deviceType === "desktop" ? 5000 : 10000;
+    const hasAccurateCoords =
+      Boolean(coordinates) &&
+      (coordinates!.accuracy === undefined || coordinates!.accuracy <= maxTrustedAccuracyMeters);
+
+    if (hasAccurateCoords && coordinates) {
       const gpsGeo = await reverseGeocodeCoordinates(coordinates.lat, coordinates.lon);
       if (gpsGeo) {
         resolvedLocation = gpsGeo.location;
@@ -170,16 +177,16 @@ export async function POST(req: NextRequest) {
         resolvedCountry = gpsGeo.country;
         resolvedSource = "gps";
       }
-      // Also populate ISP once if missing
       if (!resolvedIsp && fullIp) {
         const ipInfo = await resolveRequestLocation(req, fullIp);
         if (ipInfo.isp) resolvedIsp = ipInfo.isp;
       }
     } else {
-      // Priority 2: Re-resolve live IP geo if new session, IP changed, missing full IP/ISP, or forced refresh
+      // Priority 2: Re-resolve live IP geo if new session, IP changed, inaccurate desktop coords, or forced refresh
       const needsIpRefresh =
         !existing ||
         Boolean(refreshLocation) ||
+        Boolean(coordinates && !hasAccurateCoords) ||
         ipChanged ||
         !existing.ipAddress ||
         (existing.locationSource !== "gps" &&
@@ -190,7 +197,11 @@ export async function POST(req: NextRequest) {
 
       if (needsIpRefresh) {
         const ipGeo = await resolveRequestLocation(req, fullIp);
-        if (existing?.locationSource !== "gps" || ipChanged) {
+        if (
+          existing?.locationSource !== "gps" ||
+          ipChanged ||
+          Boolean(coordinates && !hasAccurateCoords)
+        ) {
           resolvedLocation = ipGeo.location || resolvedLocation;
           resolvedCity = ipGeo.city || resolvedCity;
           resolvedCountry = ipGeo.country || resolvedCountry;

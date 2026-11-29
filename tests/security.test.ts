@@ -1620,7 +1620,7 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.equal(phoneAData.session.location, "Dhaka, Bangladesh");
     assert.equal(phoneAData.session.ipAddress, "103.145.88.12");
 
-    // 2b. Exact GPS coordinates update locationSource to "gps" and preserve full IP address
+    // 2b. Accurate GPS coordinates update locationSource to "gps" and preserve full IP address
     const gpsPhoneA = await postSession(
       makeJsonRequest(
         "http://localhost:3000/api/account/sessions",
@@ -1629,7 +1629,7 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
           sessionId: SID_PHONE_A,
           isPwa: true,
           modelHint: "SM-S918B",
-          coordinates: { lat: 23.8041, lon: 90.3667 },
+          coordinates: { lat: 23.8041, lon: 90.3667, accuracy: 25 },
         },
         TOKEN_CUSTOMER_B,
         {
@@ -1644,6 +1644,30 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.equal(gpsPhoneAData.session.locationSource, "gps");
     assert.equal(gpsPhoneAData.session.location, "Mirpur, Dhaka, Bangladesh");
     assert.equal(gpsPhoneAData.session.ipAddress, "103.145.88.12");
+
+    // 2c. Coarse inaccurate desktop PC coordinates (> 5km accuracy) are rejected in favor of IP location
+    const coarseDesktop = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        {
+          sessionId: SID_LAPTOP_B,
+          coordinates: { lat: 22.701, lon: 90.3535, accuracy: 85000 },
+        },
+        TOKEN_CUSTOMER_B,
+        {
+          "user-agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          "x-vercel-ip-city": "Chattogram",
+          "x-vercel-ip-country": "BD",
+          "x-forwarded-for": "103.220.44.9",
+        }
+      )
+    );
+    assert.equal(coarseDesktop.status, 200);
+    const coarseDesktopData = await coarseDesktop.json();
+    assert.equal(coarseDesktopData.session.locationSource, "ip");
+    assert.equal(coarseDesktopData.session.location, "Chattogram, Bangladesh");
 
     const regLaptopB = await postSession(
       makeJsonRequest(
