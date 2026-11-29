@@ -10,7 +10,6 @@ import {
   ChevronUp,
   ChevronDown,
   ExternalLink,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
@@ -1101,28 +1100,6 @@ export default function AdminSettings() {
                   className={cn(INPUT, "font-mono")}
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Policy Guard Notice */}
-          <div className="rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-black text-white flex items-center justify-center shrink-0 mt-0.5">
-              <ShieldCheck size={16} />
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-gray-900">
-                Built-in AdSense Policy Protection
-              </p>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Ads and AdSense scripts are automatically disabled on{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/admin</code>,{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/login</code>,{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/register</code>,{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/cart</code>,{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/checkout</code>, and{" "}
-                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/account</code>{" "}
-                to protect conversions and prevent invalid-traffic violations.
-              </p>
             </div>
           </div>
         </div>
