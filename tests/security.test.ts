@@ -1579,4 +1579,155 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     const otpHtml = rendered.find((r) => r.name === "OtpEmail(login)")!.html;
     assert.ok(otpHtml.includes(">386249<"));
   });
+
+  it("17. Tracks per-device login sessions with device/location info, enforces BOLA isolation, and permanently revokes remotely logged-out devices", async () => {
+    const {
+      GET: getSessions,
+      POST: postSession,
+      DELETE: deleteSession,
+    } = await import("@/app/api/account/sessions/route");
+
+    const SID_PHONE_A = "sess_alice_phone_a_0001";
+    const SID_LAPTOP_B = "sess_alice_laptop_b_0002";
+    const SID_TABLET_C = "sess_alice_tablet_c_0003";
+
+    // 1. Unauthenticated callers are strictly denied
+    const anonGet = await getSessions(
+      makeJsonRequest("http://localhost:3000/api/account/sessions", "GET")
+    );
+    assert.equal(anonGet.status, 401);
+
+    // 2. Alice logs in on Samsung Phone A (Dhaka) and Windows Laptop B (Chattogram) + Tablet C
+    const regPhoneA = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        { sessionId: SID_PHONE_A, isPwa: true, modelHint: "SM-S918B" },
+        TOKEN_CUSTOMER_B,
+        {
+          "user-agent":
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+          "x-vercel-ip-city": "Dhaka",
+          "x-vercel-ip-country": "BD",
+          "x-forwarded-for": "103.145.88.12",
+        }
+      )
+    );
+    assert.equal(regPhoneA.status, 200);
+    const phoneAData = await regPhoneA.json();
+    assert.equal(phoneAData.session.deviceType, "mobile");
+    assert.equal(phoneAData.session.deviceName, "Samsung (SM-S918B)");
+    assert.equal(phoneAData.session.location, "Dhaka, Bangladesh");
+    assert.equal(phoneAData.session.ipMasked, "103.145.•••.•••");
+
+    const regLaptopB = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        { sessionId: SID_LAPTOP_B, isPwa: false },
+        TOKEN_CUSTOMER_B,
+        {
+          "user-agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          "x-vercel-ip-city": "Chattogram",
+          "x-vercel-ip-country": "BD",
+          "x-forwarded-for": "103.220.44.9",
+        }
+      )
+    );
+    assert.equal(regLaptopB.status, 200);
+    const laptopBData = await regLaptopB.json();
+    assert.equal(laptopBData.session.deviceType, "desktop");
+    assert.equal(laptopBData.session.deviceName, "Windows PC");
+    assert.equal(laptopBData.session.location, "Chattogram, Bangladesh");
+
+    const regTabletC = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        { sessionId: SID_TABLET_C },
+        TOKEN_CUSTOMER_B,
+        {
+          "user-agent":
+            "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+          "x-vercel-ip-city": "Sylhet",
+          "x-vercel-ip-country": "BD",
+        }
+      )
+    );
+    assert.equal(regTabletC.status, 200);
+
+    // 3. Cross-user BOLA/IDOR protection: Customer C (Bob) CANNOT see or revoke Alice's devices!
+    const bobList = await getSessions(
+      makeJsonRequest("http://localhost:3000/api/account/sessions", "GET", undefined, TOKEN_CUSTOMER_C)
+    );
+    assert.equal(bobList.status, 200);
+    const bobListJson = await bobList.json();
+    assert.equal(bobListJson.sessions.length, 0);
+
+    const bobRevokeAlice = await deleteSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "DELETE",
+        { sessionId: SID_LAPTOP_B },
+        TOKEN_CUSTOMER_C
+      )
+    );
+    assert.equal(bobRevokeAlice.status, 404);
+
+    // 4. Alice remotely logs out Laptop B from Phone A
+    const revokeB = await deleteSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "DELETE",
+        { sessionId: SID_LAPTOP_B },
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(revokeB.status, 200);
+
+    // 5. Laptop B's heartbeat AND status check MUST return 401 SESSION_REVOKED (never reactivates!)
+    const checkB = await getSessions(
+      makeJsonRequest(
+        `http://localhost:3000/api/account/sessions?checkSessionId=${SID_LAPTOP_B}&onlyCheck=1`,
+        "GET",
+        undefined,
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(checkB.status, 401);
+    const checkBJson = await checkB.json();
+    assert.equal(checkBJson.code, "SESSION_REVOKED");
+
+    const reactivateAttemptB = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        { sessionId: SID_LAPTOP_B },
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(reactivateAttemptB.status, 401);
+
+    // 6. Phone A stays active and can log out all remaining other devices (Tablet C) in one click
+    const revokeOthers = await deleteSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "DELETE",
+        { revokeAllOthers: true, currentSessionId: SID_PHONE_A },
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(revokeOthers.status, 200);
+    const revokeOthersJson = await revokeOthers.json();
+    assert.equal(revokeOthersJson.revokedCount, 1);
+
+    const aliceFinalList = await getSessions(
+      makeJsonRequest("http://localhost:3000/api/account/sessions", "GET", undefined, TOKEN_CUSTOMER_B)
+    );
+    const finalSessions = (await aliceFinalList.json()).sessions;
+    assert.equal(finalSessions.filter((s: any) => s.status === "active").length, 1);
+    assert.equal(finalSessions.find((s: any) => s.status === "active").sessionId, SID_PHONE_A);
+    assert.equal(finalSessions.filter((s: any) => s.status === "revoked").length, 2);
+  });
 });

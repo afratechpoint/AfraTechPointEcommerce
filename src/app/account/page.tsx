@@ -23,13 +23,14 @@ import { toast } from "sonner";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import AdminSelect from "@/components/admin/AdminSelect";
+import LoginActivityPanel from "@/components/account/LoginActivityPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/components/SettingsProvider";
 import PremiumLoader from "@/components/PremiumLoader";
 import { useRealtime } from "@/lib/realtime-client";
 import { cn } from "@/lib/utils";
 
-type Tab = "orders" | "profile" | "notifications";
+type Tab = "orders" | "profile" | "notifications" | "devices";
 
 interface AccountNotification {
   id: string;
@@ -149,13 +150,22 @@ function AccountContent() {
 
   const urlTab = searchParams.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(
-    urlTab === "profile" || urlTab === "notifications" || urlTab === "orders"
+    urlTab === "profile" ||
+      urlTab === "notifications" ||
+      urlTab === "orders" ||
+      urlTab === "devices"
       ? urlTab
       : "orders"
   );
+  const [activeDevicesCount, setActiveDevicesCount] = useState<number>(0);
 
   useEffect(() => {
-    if (urlTab === "profile" || urlTab === "notifications" || urlTab === "orders") {
+    if (
+      urlTab === "profile" ||
+      urlTab === "notifications" ||
+      urlTab === "orders" ||
+      urlTab === "devices"
+    ) {
       setTab(urlTab);
     }
   }, [urlTab]);
@@ -595,6 +605,11 @@ function AccountContent() {
                 label: "Notifications",
                 badge: unreadNotifsCount > 0 ? unreadNotifsCount : undefined,
                 alert: unreadNotifsCount > 0,
+              },
+              {
+                id: "devices",
+                label: "Login Activity",
+                badge: activeDevicesCount > 1 ? activeDevicesCount : undefined,
               },
             ] as { id: Tab; label: string; badge?: number; alert?: boolean }[]
           ).map((item) => {
@@ -1100,6 +1115,11 @@ function AccountContent() {
               </div>
             )}
           </div>
+        )}
+
+        {/* ══ TAB 4: LOGIN ACTIVITY / DEVICES ═══════════════════════════════ */}
+        {tab === "devices" && (
+          <LoginActivityPanel onActiveCountChange={setActiveDevicesCount} />
         )}
       </main>
 

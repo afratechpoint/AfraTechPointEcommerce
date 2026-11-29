@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-export type RealtimeTopic = "products" | "orders" | "settings" | "notifications";
+export type RealtimeTopic = "products" | "orders" | "settings" | "notifications" | "sessions";
 
 type TopicCallback = (topic: RealtimeTopic) => void;
 

@@ -45,6 +45,15 @@ export default function LoginPage() {
     }
   }, [user, loading, router]);
 
+  // Show notice if this device was logged out remotely from another device
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "session_revoked") {
+      setError("You were logged out from another device. Please sign in again to continue.");
+    }
+  }, []);
+
   // Form states
   const [step, setStep]                       = useState<"form" | "otp">("form");
   const [googleSession, setGoogleSession]     = useState<GoogleOnboardingSession | null>(null);

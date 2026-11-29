@@ -6,6 +6,7 @@ export const ordersFile = "orders.json";
 export const settingsFile = "settings.json";
 export const profilesFile = "profiles.json";
 export const reviewsFile = "reviews.json";
+export const sessionsFile = "sessions.json";
 
 const ALLOWED_DATA_FILES = new Set([
   productsFile,
@@ -13,6 +14,7 @@ const ALLOWED_DATA_FILES = new Set([
   settingsFile,
   profilesFile,
   reviewsFile,
+  sessionsFile,
 ]);
 
 function resolveFilePath(fileOrName: string): string {

@@ -1,4 +1,4 @@
-export type RealtimeTopic = "products" | "orders" | "settings" | "notifications";
+export type RealtimeTopic = "products" | "orders" | "settings" | "notifications" | "sessions";
 
 export interface RealtimeEvent {
   topic: RealtimeTopic;
@@ -83,6 +83,7 @@ export async function ensureFirestoreWatchers() {
     watchCollection("products", "products");
     watchCollection("orders", "orders");
     watchCollection("notifications", "notifications");
+    watchCollection("user_sessions", "sessions");
 
     let initialSettings = true;
     adminDb
