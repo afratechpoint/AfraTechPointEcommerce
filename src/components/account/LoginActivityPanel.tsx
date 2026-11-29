@@ -357,11 +357,21 @@ export default function LoginActivityPanel({
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-500 pt-0.5">
-                        <span className="inline-flex items-center gap-1">
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title="Approximate area based on your network/device"
+                        >
                           <MapPin size={12} className="text-gray-400 shrink-0" />
                           <span className="font-medium text-gray-700">
                             {session.location || "Unknown Location"}
                           </span>
+                          {session.location &&
+                            session.location !== "Local Network" &&
+                            session.location !== "Unknown Location" && (
+                              <span className="text-[10px] font-medium text-gray-400">
+                                (Approx. area)
+                              </span>
+                            )}
                         </span>
 
                         {(session.ipAddress || session.ipMasked) && (
@@ -458,9 +468,19 @@ export default function LoginActivityPanel({
                         {session.loginMethod ? ` · ${session.loginMethod}` : ""}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 pt-0.5">
-                        <span className="inline-flex items-center gap-1">
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title="Approximate area based on your network/device"
+                        >
                           <MapPin size={12} className="text-gray-400 shrink-0" />
                           <span>{session.location || "Unknown Location"}</span>
+                          {session.location &&
+                            session.location !== "Local Network" &&
+                            session.location !== "Unknown Location" && (
+                              <span className="text-[10px] font-medium text-gray-400">
+                                (Approx. area)
+                              </span>
+                            )}
                         </span>
                         {(session.ipAddress || session.ipMasked) && (
                           <span className="inline-flex items-center gap-1 font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
