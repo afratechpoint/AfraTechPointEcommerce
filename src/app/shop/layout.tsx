@@ -5,7 +5,10 @@ import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "All Products & Gadgets",
+  title: {
+    default: "All Products & Gadgets | Afra Tech Point",
+    template: "%s | Afra Tech Point",
+  },
   description:
     "Explore authentic wireless earbuds, smartwatches, power banks, and modern electronic accessories at Afra Tech Point. Best prices in Bangladesh with fast cash on delivery.",
   keywords: [
