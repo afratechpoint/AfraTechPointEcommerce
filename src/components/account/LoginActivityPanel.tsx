@@ -6,6 +6,8 @@ import {
   Tablet,
   Laptop,
   MapPin,
+  LocateFixed,
+  Globe,
   Clock,
   ShieldCheck,
   LogOut,
@@ -78,10 +80,11 @@ export default function LoginActivityPanel({
 }: {
   onActiveCountChange?: (count: number) => void;
 }) {
-  const { user, currentSessionId } = useAuth();
+  const { user, currentSessionId, verifyExactDeviceLocation } = useAuth();
   const [sessions, setSessions] = useState<UserSessionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [locatingExact, setLocatingExact] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [confirmAllOpen, setConfirmAllOpen] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
@@ -127,6 +130,26 @@ export default function LoginActivityPanel({
   useRealtime("sessions", () => {
     fetchSessions(true);
   });
+
+  const handleVerifyExactLocation = async () => {
+    if (locatingExact) return;
+    setLocatingExact(true);
+    try {
+      const result = await verifyExactDeviceLocation();
+      if (result.ok) {
+        toast.success(
+          result.location
+            ? `Exact location updated: ${result.location}`
+            : "Exact location updated"
+        );
+        await fetchSessions(true);
+      } else {
+        toast.error(result.error || "Could not verify exact location.");
+      }
+    } finally {
+      setLocatingExact(false);
+    }
+  };
 
   const handleRevokeSession = async (session: UserSessionRecord) => {
     if (!user || revokingId) return;
@@ -374,16 +397,34 @@ export default function LoginActivityPanel({
                         {session.loginMethod ? ` · ${session.loginMethod}` : ""}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-500 pt-0.5">
                         <span className="inline-flex items-center gap-1">
                           <MapPin size={12} className="text-gray-400 shrink-0" />
-                          <span>{session.location || "Unknown Location"}</span>
-                          {session.ipMasked && (
-                            <span className="text-gray-400 font-mono text-[11px]">
-                              ({session.ipMasked})
+                          <span className="font-medium text-gray-700">
+                            {session.location || "Unknown Location"}
+                          </span>
+                          {session.locationSource === "gps" ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                              Exact
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 text-[10px] font-medium">
+                              Approx. IP
                             </span>
                           )}
                         </span>
+
+                        {(session.ipAddress || session.ipMasked) && (
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-gray-700 bg-gray-100 px-2 py-0.5 rounded-md">
+                            <Globe size={11} className="text-gray-400 shrink-0" />
+                            <span>IP: {session.ipAddress || session.ipMasked}</span>
+                          </span>
+                        )}
+
+                        {session.isp && (
+                          <span className="text-[11px] text-gray-500">{session.isp}</span>
+                        )}
+
                         <span className="inline-flex items-center gap-1">
                           <Clock size={12} className="text-gray-400 shrink-0" />
                           <span
@@ -396,9 +437,29 @@ export default function LoginActivityPanel({
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-gray-400">
-                        Signed in {formatFullDateTime(session.createdAt)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                        <p className="text-[11px] text-gray-400">
+                          Signed in {formatFullDateTime(session.createdAt)}
+                        </p>
+                        {isCurrent && (
+                          <button
+                            type="button"
+                            onClick={handleVerifyExactLocation}
+                            disabled={locatingExact}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-700 hover:text-black underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                          >
+                            <LocateFixed
+                              size={11}
+                              className={locatingExact ? "animate-spin" : ""}
+                            />
+                            {locatingExact
+                              ? "Updating location..."
+                              : session.locationSource === "gps"
+                              ? "Refresh exact location"
+                              : "Use exact GPS location"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -470,12 +531,13 @@ export default function LoginActivityPanel({
                         <span className="inline-flex items-center gap-1">
                           <MapPin size={12} className="text-gray-400 shrink-0" />
                           <span>{session.location || "Unknown Location"}</span>
-                          {session.ipMasked && (
-                            <span className="text-gray-400 font-mono text-[11px]">
-                              ({session.ipMasked})
-                            </span>
-                          )}
                         </span>
+                        {(session.ipAddress || session.ipMasked) && (
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
+                            <Globe size={11} className="text-gray-400 shrink-0" />
+                            <span>IP: {session.ipAddress || session.ipMasked}</span>
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Clock size={12} className="text-gray-400 shrink-0" />
                           <span>Signed in {formatFullDateTime(session.createdAt)}</span>

@@ -1618,7 +1618,32 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.equal(phoneAData.session.deviceType, "mobile");
     assert.equal(phoneAData.session.deviceName, "Samsung (SM-S918B)");
     assert.equal(phoneAData.session.location, "Dhaka, Bangladesh");
-    assert.equal(phoneAData.session.ipMasked, "103.145.•••.•••");
+    assert.equal(phoneAData.session.ipAddress, "103.145.88.12");
+
+    // 2b. Exact GPS coordinates update locationSource to "gps" and preserve full IP address
+    const gpsPhoneA = await postSession(
+      makeJsonRequest(
+        "http://localhost:3000/api/account/sessions",
+        "POST",
+        {
+          sessionId: SID_PHONE_A,
+          isPwa: true,
+          modelHint: "SM-S918B",
+          coordinates: { lat: 23.8041, lon: 90.3667 },
+        },
+        TOKEN_CUSTOMER_B,
+        {
+          "user-agent":
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+          "x-forwarded-for": "103.145.88.12",
+        }
+      )
+    );
+    assert.equal(gpsPhoneA.status, 200);
+    const gpsPhoneAData = await gpsPhoneA.json();
+    assert.equal(gpsPhoneAData.session.locationSource, "gps");
+    assert.equal(gpsPhoneAData.session.location, "Mirpur, Dhaka, Bangladesh");
+    assert.equal(gpsPhoneAData.session.ipAddress, "103.145.88.12");
 
     const regLaptopB = await postSession(
       makeJsonRequest(

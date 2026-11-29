@@ -9,11 +9,14 @@ import {
   getUserSession,
   listUserSessions,
   maskIpAddress,
+  normalizeIpAddress,
   parseDeviceInfo,
   resolveRequestLocation,
+  reverseGeocodeCoordinates,
   revokeAllOtherUserSessions,
   saveUserSession,
   updateUserSessionStatus,
+  type LocationSource,
   type UserSessionRecord,
 } from "@/lib/security/sessions";
 
@@ -23,6 +26,13 @@ const registerSessionSchema = z.object({
   sessionId: z.string().regex(SESSION_ID_RE, "Invalid session identifier."),
   isPwa: z.boolean().optional(),
   modelHint: z.string().trim().max(48).optional(),
+  refreshLocation: z.boolean().optional(),
+  coordinates: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lon: z.number().min(-180).max(180),
+    })
+    .optional(),
 });
 
 const deleteSessionSchema = z.union([
@@ -124,7 +134,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { sessionId, isPwa, modelHint } = parsed.data;
+    const { sessionId, isPwa, modelHint, coordinates, refreshLocation } = parsed.data;
     const existing = await getUserSession(caller.uid, sessionId);
 
     // CRITICAL: A remotely logged-out session can NEVER reactivate itself!
@@ -142,21 +152,53 @@ export async function POST(req: NextRequest) {
     const userAgent = req.headers.get("user-agent") || "";
     const deviceInfo = parseDeviceInfo(userAgent, { isPwa: Boolean(isPwa), modelHint });
     const now = new Date().toISOString();
+    const fullIp = normalizeIpAddress(ip) || existing?.ipAddress || "";
+    const ipChanged = Boolean(fullIp && existing?.ipAddress && existing.ipAddress !== fullIp);
 
-    // Only look up IP geo on brand-new sessions or when location was previously unknown/local
-    const shouldResolveGeo =
-      !existing ||
-      !existing.location ||
-      existing.location === "Unknown Location" ||
-      existing.location === "Local Network";
+    let resolvedLocation = existing?.location || "Unknown Location";
+    let resolvedCity = existing?.city || "";
+    let resolvedCountry = existing?.country || "";
+    let resolvedSource: LocationSource = existing?.locationSource === "gps" ? "gps" : "ip";
+    let resolvedIsp = existing?.isp || "";
 
-    const geo = shouldResolveGeo
-      ? await resolveRequestLocation(req, ip)
-      : {
-          city: existing.city || "",
-          country: existing.country || "",
-          location: existing.location,
-        };
+    // Priority 1: Exact browser GPS / Wi-Fi coordinates (true user location!)
+    if (coordinates) {
+      const gpsGeo = await reverseGeocodeCoordinates(coordinates.lat, coordinates.lon);
+      if (gpsGeo) {
+        resolvedLocation = gpsGeo.location;
+        resolvedCity = gpsGeo.city;
+        resolvedCountry = gpsGeo.country;
+        resolvedSource = "gps";
+      }
+      // Also populate ISP once if missing
+      if (!resolvedIsp && fullIp) {
+        const ipInfo = await resolveRequestLocation(req, fullIp);
+        if (ipInfo.isp) resolvedIsp = ipInfo.isp;
+      }
+    } else {
+      // Priority 2: Re-resolve live IP geo if new session, IP changed, missing full IP/ISP, or forced refresh
+      const needsIpRefresh =
+        !existing ||
+        Boolean(refreshLocation) ||
+        ipChanged ||
+        !existing.ipAddress ||
+        (existing.locationSource !== "gps" &&
+          (!existing.location ||
+            existing.location === "Unknown Location" ||
+            existing.location === "Local Network" ||
+            !existing.locationSource));
+
+      if (needsIpRefresh) {
+        const ipGeo = await resolveRequestLocation(req, fullIp);
+        if (existing?.locationSource !== "gps" || ipChanged) {
+          resolvedLocation = ipGeo.location || resolvedLocation;
+          resolvedCity = ipGeo.city || resolvedCity;
+          resolvedCountry = ipGeo.country || resolvedCountry;
+          resolvedSource = "ip";
+        }
+        if (ipGeo.isp) resolvedIsp = ipGeo.isp;
+      }
+    }
 
     const isNewSession = !existing || existing.status === "logged_out";
     const record: UserSessionRecord = {
@@ -168,10 +210,13 @@ export async function POST(req: NextRequest) {
       os: deviceInfo.os,
       browser: deviceInfo.browser,
       isPwa: Boolean(isPwa),
-      location: geo.location || existing?.location || "Unknown Location",
-      city: geo.city || existing?.city || "",
-      country: geo.country || existing?.country || "",
-      ipMasked: maskIpAddress(ip) || existing?.ipMasked || "",
+      location: resolvedLocation,
+      city: resolvedCity,
+      country: resolvedCountry,
+      locationSource: resolvedSource,
+      isp: resolvedIsp,
+      ipAddress: fullIp,
+      ipMasked: maskIpAddress(fullIp) || existing?.ipMasked || "",
       loginMethod:
         existing?.loginMethod && !isNewSession
           ? existing.loginMethod
@@ -185,7 +230,7 @@ export async function POST(req: NextRequest) {
 
     await saveUserSession(record);
 
-    if (isNewSession) {
+    if (isNewSession || coordinates) {
       emitRealtime("sessions");
     }
 

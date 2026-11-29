@@ -60,6 +60,34 @@ async function detectClientDeviceHints(): Promise<{ isPwa: boolean; modelHint?: 
   return { isPwa, modelHint };
 }
 
+/**
+ * Reads exact device coordinates silently ONLY when the user has already granted
+ * browser Geolocation permission (never triggers an unexpected prompt).
+ */
+async function trySilentBrowserCoordinates(): Promise<{ lat: number; lon: number } | undefined> {
+  if (typeof window === "undefined" || !("geolocation" in navigator)) return undefined;
+  try {
+    const perms = (navigator as any).permissions;
+    if (!perms || typeof perms.query !== "function") return undefined;
+    const status = await perms.query({ name: "geolocation" });
+    if (status?.state !== "granted") return undefined;
+
+    return await new Promise<{ lat: number; lon: number } | undefined>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+          }),
+        () => resolve(undefined),
+        { enableHighAccuracy: true, timeout: 4500, maximumAge: 10 * 60 * 1000 }
+      );
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 export type GoogleSignInOutcome =
   | { status: "ready" }
   | {
@@ -82,6 +110,7 @@ interface AuthContextValue {
   displayName: string | null;
   photoURL: string | null;
   currentSessionId: string | null;
+  verifyExactDeviceLocation: () => Promise<{ ok: boolean; location?: string; error?: string }>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   googleSignIn: () => Promise<GoogleSignInOutcome>;
@@ -165,7 +194,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const hints = await detectClientDeviceHints();
+        const [hints, silentCoords] = await Promise.all([
+          detectClientDeviceHints(),
+          trySilentBrowserCoordinates(),
+        ]);
         const res = await fetch("/api/account/sessions", {
           method: "POST",
           headers: {
@@ -176,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             sessionId,
             isPwa: hints.isPwa,
             modelHint: hints.modelHint,
+            ...(silentCoords ? { coordinates: silentCoords } : {}),
           }),
         });
 
@@ -191,6 +224,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [enforceRemoteLogout]
   );
+
+  const verifyExactDeviceLocation = useCallback(async (): Promise<{
+    ok: boolean;
+    location?: string;
+    error?: string;
+  }> => {
+    const current = auth.currentUser;
+    if (!current || typeof window === "undefined") {
+      return { ok: false, error: "Please sign in first." };
+    }
+    if (!("geolocation" in navigator)) {
+      return { ok: false, error: "Location access is not supported on this browser." };
+    }
+
+    const sessionId = getOrCreateDeviceSessionId(current.uid);
+    if (!sessionId) return { ok: false, error: "Unable to identify this device." };
+
+    const coords = await new Promise<{ lat: number; lon: number } | { err: string }>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            resolve({ err: "Location permission was denied. Please allow location access in browser settings." });
+          } else if (err.code === err.TIMEOUT) {
+            resolve({ err: "Location request timed out. Please try again." });
+          } else {
+            resolve({ err: "Could not read your device location right now." });
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+
+    if ("err" in coords) {
+      return { ok: false, error: coords.err };
+    }
+
+    try {
+      const [idToken, hints] = await Promise.all([
+        current.getIdToken(),
+        detectClientDeviceHints(),
+      ]);
+      const res = await fetch("/api/account/sessions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          sessionId,
+          isPwa: hints.isPwa,
+          modelHint: hints.modelHint,
+          coordinates: coords,
+          refreshLocation: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || "Failed to update location." };
+      }
+      return { ok: true, location: data.session?.location };
+    } catch {
+      return { ok: false, error: "Network error while updating location." };
+    }
+  }, []);
 
   const syncSignedInUser = useCallback(async (firebaseUser: User | null) => {
     setUser(firebaseUser);
@@ -413,6 +511,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         displayName,
         photoURL,
         currentSessionId,
+        verifyExactDeviceLocation,
         signIn,
         signUp,
         googleSignIn,

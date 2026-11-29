@@ -4,6 +4,7 @@ import { readData, writeData, sessionsFile } from "@/lib/db";
 
 export type DeviceType = "mobile" | "tablet" | "desktop";
 export type SessionStatus = "active" | "revoked" | "logged_out";
+export type LocationSource = "gps" | "ip";
 
 export interface UserSessionRecord {
   id: string; // `${uid}_${sessionId}`
@@ -17,7 +18,10 @@ export interface UserSessionRecord {
   location: string;
   city: string;
   country: string;
-  ipMasked: string;
+  locationSource?: LocationSource;
+  isp?: string;
+  ipAddress: string;
+  ipMasked?: string;
   loginMethod: string;
   status: SessionStatus;
   createdAt: string;
@@ -33,11 +37,23 @@ function isFirebaseEnabled(): boolean {
 }
 
 /**
- * Masks an IP address for safe user-facing display (e.g. `103.145.•••.•••`).
+ * Normalizes an IP address (strips IPv4-mapped IPv6 prefix `::ffff:`).
+ */
+export function normalizeIpAddress(ip: string): string {
+  const clean = String(ip || "").trim();
+  if (!clean || clean.toLowerCase() === "unknown") return "";
+  if (clean.toLowerCase().startsWith("::ffff:")) {
+    return clean.slice(7).trim();
+  }
+  return clean.slice(0, 64);
+}
+
+/**
+ * Masks an IP address (kept for legacy display compatibility if needed).
  */
 export function maskIpAddress(ip: string): string {
-  const clean = String(ip || "").trim();
-  if (!clean || clean === "unknown") return "";
+  const clean = normalizeIpAddress(ip);
+  if (!clean) return "";
   if (clean.includes(":")) {
     const parts = clean.split(":").filter(Boolean);
     if (parts.length <= 2) return clean;
@@ -51,11 +67,8 @@ export function maskIpAddress(ip: string): string {
 }
 
 function isPrivateOrLocalIp(ip: string): boolean {
-  const clean = String(ip || "").trim().toLowerCase();
-  if (!clean || clean === "unknown" || clean === "::1" || clean === "localhost") return true;
-  if (clean.startsWith("::ffff:")) {
-    return isPrivateOrLocalIp(clean.slice(7));
-  }
+  const clean = normalizeIpAddress(ip).toLowerCase();
+  if (!clean || clean === "::1" || clean === "localhost") return true;
   if (
     clean.startsWith("127.") ||
     clean.startsWith("10.") ||
@@ -98,49 +111,173 @@ function safeDecodeHeader(val: string | null): string {
   }
 }
 
+function dedupeLocationParts(parts: Array<string | undefined | null>): string {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of parts) {
+    const clean = String(raw || "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    // Skip redundant "Dhaka Division" when "Dhaka" is already included
+    if (
+      key.endsWith(" division") &&
+      seen.has(key.replace(/\s+division$/, ""))
+    ) {
+      continue;
+    }
+    seen.add(key);
+    out.push(clean);
+  }
+  return out.join(", ");
+}
+
 /**
- * Resolves human-friendly city + country location from Vercel/Cloudflare edge headers,
- * with a fast HTTPS IP-geo fallback for public IPs and a clean "Local Network" label on LAN.
+ * Reverse-geocodes exact GPS / Wi-Fi coordinates into a clean human-readable
+ * area + city + country string (e.g. "Mirpur, Dhaka, Bangladesh").
+ * Raw coordinates are NEVER persisted — only the resolved area/city/country.
+ */
+export async function reverseGeocodeCoordinates(
+  lat: number,
+  lon: number
+): Promise<{ city: string; country: string; location: string } | null> {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return null;
+  }
+
+  // Deterministic offline response in security test mode
+  if (process.env.AFRA_SECURITY_TEST_MODE === "1") {
+    return {
+      city: "Mirpur, Dhaka",
+      country: "Bangladesh",
+      location: "Mirpur, Dhaka, Bangladesh",
+    };
+  }
+
+  // 1. Primary: BigDataCloud free reverse geocode (fast, structured, no API key needed)
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+      lat.toFixed(5)
+    )}&longitude=${encodeURIComponent(lon.toFixed(5))}&localityLanguage=en`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(2500),
+      headers: { Accept: "application/json" },
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data) {
+        const locality = String(data.locality || "").trim().slice(0, 60);
+        const city = String(data.city || data.principalSubdivision || "").trim().slice(0, 60);
+        const country = String(data.countryName || "").trim().slice(0, 60);
+        const location = dedupeLocationParts([locality, city, country]);
+        if (location) {
+          return {
+            city: dedupeLocationParts([locality, city]) || city || locality,
+            country,
+            location,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall through to Nominatim
+  }
+
+  // 2. Fallback: OpenStreetMap Nominatim
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      lat.toFixed(5)
+    )}&lon=${encodeURIComponent(lon.toFixed(5))}&accept-language=en`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(2500),
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "AfraTechPoint-Security/1.0 (https://afratechpoint.shop)",
+      },
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      const addr = data?.address || {};
+      const area = String(
+        addr.suburb || addr.neighbourhood || addr.quarter || addr.town || addr.village || ""
+      )
+        .trim()
+        .slice(0, 60);
+      const city = String(
+        addr.city || addr.state_district || addr.county || addr.state || ""
+      )
+        .trim()
+        .slice(0, 60);
+      const country = String(addr.country || "").trim().slice(0, 60);
+      const location = dedupeLocationParts([area, city, country]);
+      if (location) {
+        return {
+          city: dedupeLocationParts([area, city]) || city || area,
+          country,
+          location,
+        };
+      }
+    }
+  } catch {
+    // Silent fallback
+  }
+
+  return null;
+}
+
+/**
+ * Resolves approximate IP-based location + ISP.
+ * For public IPs, prefers fresher IP intelligence (`ipwho.is`) over Vercel's
+ * coarse edge MaxMind headers (which often misroute Bangladesh ISPs to nearby hubs),
+ * then falls back cleanly to Vercel/Cloudflare headers.
  */
 export async function resolveRequestLocation(
   req: NextRequest,
-  ip: string
-): Promise<{ city: string; country: string; location: string }> {
-  // 1. Vercel Edge Geo Headers (0ms, automatically injected on Vercel deployments)
-  const vercelCity = safeDecodeHeader(req.headers.get("x-vercel-ip-city"));
-  const vercelCountryRaw = safeDecodeHeader(req.headers.get("x-vercel-ip-country"));
-  if (vercelCity || vercelCountryRaw) {
-    const country = formatCountryName(vercelCountryRaw);
-    const location = [vercelCity, country].filter(Boolean).join(", ") || "Unknown Location";
-    return { city: vercelCity, country, location };
-  }
+  rawIp: string
+): Promise<{ city: string; country: string; location: string; isp: string }> {
+  const ip = normalizeIpAddress(rawIp);
 
-  // 2. Cloudflare Geo Headers
+  const vercelCity = safeDecodeHeader(req.headers.get("x-vercel-ip-city"));
+  const vercelCountry = formatCountryName(
+    safeDecodeHeader(req.headers.get("x-vercel-ip-country"))
+  );
   const cfCity = safeDecodeHeader(req.headers.get("cf-ipcity"));
   const cfCountryRaw = safeDecodeHeader(req.headers.get("cf-ipcountry"));
-  if (cfCity || (cfCountryRaw && cfCountryRaw !== "XX" && cfCountryRaw !== "T1")) {
-    const country = formatCountryName(cfCountryRaw);
-    const location = [cfCity, country].filter(Boolean).join(", ") || "Unknown Location";
-    return { city: cfCity, country, location };
-  }
+  const cfCountry =
+    cfCountryRaw && cfCountryRaw !== "XX" && cfCountryRaw !== "T1"
+      ? formatCountryName(cfCountryRaw)
+      : "";
 
-  // 3. Private / LAN / Localhost IP
-  if (isPrivateOrLocalIp(ip)) {
-    return { city: "", country: "", location: "Local Network" };
-  }
-
-  // 4. Deterministic offline behavior in security test mode
+  // 1. Offline deterministic behavior in security test mode
   if (process.env.AFRA_SECURITY_TEST_MODE === "1") {
-    return { city: "Dhaka", country: "Bangladesh", location: "Dhaka, Bangladesh" };
+    const city = vercelCity || cfCity || "Dhaka";
+    const country = vercelCountry || cfCountry || "Bangladesh";
+    return {
+      city,
+      country,
+      location: dedupeLocationParts([city, country]) || "Dhaka, Bangladesh",
+      isp: "",
+    };
   }
 
-  // 5. Lightweight HTTPS IP geolocation fallback (2s timeout, fails gracefully)
+  // 2. Private / LAN / Localhost IP
+  if (isPrivateOrLocalIp(ip)) {
+    return { city: "", country: "", location: "Local Network", isp: "" };
+  }
+
+  // 3. Live IP intelligence (fresher ISP/city accuracy + ISP name)
   try {
-    const cleanIp = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
     const res = await fetch(
-      `https://ipwho.is/${encodeURIComponent(cleanIp)}?fields=success,city,region,country`,
+      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region,country,connection`,
       {
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(2200),
         headers: { Accept: "application/json" },
       }
     );
@@ -149,17 +286,39 @@ export async function resolveRequestLocation(
       if (data?.success) {
         const city = String(data.city || data.region || "").trim().slice(0, 60);
         const country = String(data.country || "").trim().slice(0, 60);
-        const location = [city, country].filter(Boolean).join(", ");
+        const isp = String(data.connection?.isp || data.connection?.org || "")
+          .trim()
+          .slice(0, 64);
+        const location = dedupeLocationParts([city, country]);
         if (location) {
-          return { city, country, location };
+          return { city, country, location, isp };
         }
       }
     }
   } catch {
-    // Silent fallback
+    // Fall back to edge headers below
   }
 
-  return { city: "", country: "", location: "Unknown Location" };
+  // 4. Fallback: Vercel Edge / Cloudflare Geo Headers
+  if (vercelCity || vercelCountry) {
+    return {
+      city: vercelCity,
+      country: vercelCountry,
+      location: dedupeLocationParts([vercelCity, vercelCountry]) || "Unknown Location",
+      isp: "",
+    };
+  }
+
+  if (cfCity || cfCountry) {
+    return {
+      city: cfCity,
+      country: cfCountry,
+      location: dedupeLocationParts([cfCity, cfCountry]) || "Unknown Location",
+      isp: "",
+    };
+  }
+
+  return { city: "", country: "", location: "Unknown Location", isp: "" };
 }
 
 /**
@@ -213,7 +372,6 @@ export function parseDeviceInfo(
     os = m ? `Android ${m[1].split(".")[0]}` : "Android";
     deviceType = lower.includes("mobile") ? "mobile" : "tablet";
 
-    // Attempt to identify friendly phone brand/model from UA or Client Hints
     const modelMatch = ua.match(/Android [^;)]+;\s*([^;)]+?)(?:\s+Build\/|[;)])/i);
     const rawModel = customModel || (modelMatch?.[1] ? modelMatch[1].trim() : "");
     const modelLower = rawModel.toLowerCase();
@@ -230,7 +388,11 @@ export function parseDeviceInfo(
         deviceName = rawModel;
       } else if (modelLower.includes("pixel")) {
         deviceName = `Google ${rawModel}`;
-      } else if (modelLower.includes("oneplus") || modelLower.startsWith("cph") || modelLower.startsWith("rmx")) {
+      } else if (
+        modelLower.includes("oneplus") ||
+        modelLower.startsWith("cph") ||
+        modelLower.startsWith("rmx")
+      ) {
         if (modelLower.startsWith("rmx")) deviceName = `Realme (${rawModel})`;
         else if (modelLower.startsWith("cph")) deviceName = `OPPO (${rawModel})`;
         else deviceName = rawModel;
@@ -247,7 +409,12 @@ export function parseDeviceInfo(
       ) {
         deviceName = rawModel;
       } else {
-        deviceName = rawModel.length <= 36 ? rawModel : deviceType === "tablet" ? "Android Tablet" : "Android Phone";
+        deviceName =
+          rawModel.length <= 36
+            ? rawModel
+            : deviceType === "tablet"
+            ? "Android Tablet"
+            : "Android Phone";
       }
     } else {
       deviceName = deviceType === "tablet" ? "Android Tablet" : "Android Phone";
@@ -294,10 +461,7 @@ function sortSessions(sessions: UserSessionRecord[]): UserSessionRecord[] {
 export async function listUserSessions(uid: string): Promise<UserSessionRecord[]> {
   if (isFirebaseEnabled()) {
     try {
-      const snap = await adminDb
-        .collection("user_sessions")
-        .where("uid", "==", uid)
-        .get();
+      const snap = await adminDb.collection("user_sessions").where("uid", "==", uid).get();
       const rows = snap.docs.map((d: any) => ({ id: d.id, ...d.data() })) as UserSessionRecord[];
       return sortSessions(rows);
     } catch (err: any) {
@@ -335,12 +499,13 @@ export async function saveUserSession(record: UserSessionRecord): Promise<UserSe
   if (isFirebaseEnabled()) {
     try {
       await adminDb.collection("user_sessions").doc(record.id).set(record, { merge: true });
-      // Prune oldest inactive sessions if user exceeds cap
       const all = await listUserSessions(record.uid);
       if (all.length > MAX_SESSIONS_PER_USER) {
         const overflow = all.slice(MAX_SESSIONS_PER_USER).filter((s) => s.status !== "active");
         await Promise.all(
-          overflow.map((s) => adminDb.collection("user_sessions").doc(s.id).delete().catch(() => {}))
+          overflow.map((s) =>
+            adminDb.collection("user_sessions").doc(s.id).delete().catch(() => {})
+          )
         );
       }
       return record;
@@ -357,7 +522,6 @@ export async function saveUserSession(record: UserSessionRecord): Promise<UserSe
     all.push(record);
   }
 
-  // Keep per-user history bounded
   const userRows = sortSessions(all.filter((s) => s.uid === record.uid));
   const keepIds = new Set(userRows.slice(0, MAX_SESSIONS_PER_USER).map((s) => s.id));
   const pruned = all.filter((s) => s.uid !== record.uid || keepIds.has(s.id));
