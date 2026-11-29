@@ -10,7 +10,6 @@ import { useCart } from "@/lib/cart";
 import { useSettings } from "@/components/SettingsProvider";
 import { useAuth } from "@/contexts/AuthContext";
 import ShopNotificationBell from "@/components/ShopNotificationBell";
-import { PwaInstallButton } from "@/components/PwaInstallPrompt";
 
 interface NavbarProps {
   searchEnabled?: boolean;
@@ -87,7 +86,6 @@ export default function Navbar({
         </Link>
         {!isAuthPage && (
           <div className="flex items-center gap-2">
-            <PwaInstallButton app="shop" variant="icon" />
             <ShopNotificationBell />
             <Link
               href="/cart"
@@ -122,12 +120,12 @@ export default function Navbar({
         </div>
       )}
 
-      {/* ── Desktop full nav (3-column grid keeps menu links dead-center on all pages) ── */}
-      <div className="hidden md:grid grid-cols-[1fr_auto_1fr] w-full max-w-[1800px] mx-auto h-20 items-center gap-4 px-4 sm:px-6 md:px-8 lg:px-12">
+      {/* ── Desktop full nav (balanced layout, dead-center links on xl+) ── */}
+      <div className="hidden md:flex xl:grid xl:grid-cols-[1fr_auto_1fr] w-full max-w-[1800px] mx-auto h-20 items-center justify-between gap-4 px-4 sm:px-6 md:px-8 lg:px-12">
 
         {/* ── Left: Logo ─────────────────────────────────────────── */}
         <div className="flex items-center justify-self-start shrink-0">
-          <Link href="/" className="shrink-0 relative h-[72px] w-48 lg:w-56 flex items-center" aria-label={`${settings.storeName} Home`}>
+          <Link href="/" className="shrink-0 relative h-14 lg:h-[64px] w-36 lg:w-44 xl:w-52 flex items-center" aria-label={`${settings.storeName} Home`}>
             <Image 
               src={settings.logoUrl ? `${settings.logoUrl}${settings.logoUrl.includes('?') ? '&' : '?'}tr=w-500,f-auto,q-90` : "/logo.png"} 
               alt={`${settings.storeName} Logo`} 
@@ -181,9 +179,6 @@ export default function Navbar({
               />
             </div>
           )}
-
-          {/* Install App Button */}
-          <PwaInstallButton app="shop" variant="pill" />
 
           {/* Notifications */}
           <ShopNotificationBell />
@@ -299,16 +294,16 @@ export default function Navbar({
 
             {/* ── LOGGED OUT: Sign In + Register ── */}
             {!loading && !user && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 shrink-0">
                 <Link
                   href="/login"
-                  className="text-xs font-bold text-gray-600 hover:text-black uppercase tracking-wider transition-colors px-2 py-1"
+                  className="text-xs font-bold text-gray-600 hover:text-black uppercase tracking-wider transition-colors px-2 py-1 whitespace-nowrap shrink-0"
                 >
                   Sign In
                 </Link>
                 <Link
                   href="/register"
-                  className="h-8.5 px-4 rounded-xl bg-black text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center hover:bg-gray-800 transition-all shadow-sm hover:scale-105 active:scale-95"
+                  className="h-9 px-4 rounded-xl bg-black text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center hover:bg-gray-800 transition-all shadow-sm hover:scale-105 active:scale-95 whitespace-nowrap shrink-0"
                 >
                   Register
                 </Link>
