@@ -30,6 +30,7 @@ import {
 } from "@/lib/security/crypto-helpers";
 import { detectSafeImageMagicBytes } from "@/lib/security/file-validation";
 import { safeJsonLdStringify } from "@/lib/security/validation";
+import type { GoogleAuthAdapterUser } from "@/lib/security/google-onboarding";
 
 import { GET as getProfile, POST as postProfile } from "@/app/api/profile/route";
 import { GET as getOrders, POST as postOrders } from "@/app/api/orders/route";
@@ -66,6 +67,9 @@ const TOKEN_CUSTOMER_C = "test-token-customer-bob";
 const TOKEN_ADMIN_D = "test-token-admin-owner";
 const TOKEN_SHOP_MANAGER = "test-token-shop-manager";
 const TOKEN_SUBSTRING_ATTACKER = "test-token-substring-attacker";
+const TOKEN_GOOGLE_NEW = "test-token-google-new-user-001";
+const TOKEN_GOOGLE_RETURNING = "test-token-google-returning-002";
+const TOKEN_GOOGLE_LEGACY = "test-token-google-legacy-003";
 
 const IDENTITIES: Record<string, VerifiedCaller> = {
   [TOKEN_CUSTOMER_B]: {
@@ -97,6 +101,27 @@ const IDENTITIES: Record<string, VerifiedCaller> = {
     uid: "cust_sub_003",
     email: "afratechpoint.shop",
     email_verified: true,
+  },
+  [TOKEN_GOOGLE_NEW]: {
+    uid: "google_temp_new_001",
+    email: "newgoogleuser@gmail.com",
+    name: "New Google User",
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+  },
+  [TOKEN_GOOGLE_RETURNING]: {
+    uid: "google_returning_002",
+    email: "returninguser@gmail.com",
+    name: "Returning User",
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+  },
+  [TOKEN_GOOGLE_LEGACY]: {
+    uid: "google_legacy_003",
+    email: "legacyuser@gmail.com",
+    name: "Legacy Google User",
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
   },
 };
 
@@ -927,5 +952,631 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     assert.ok(adminMf.start_url.startsWith(adminMf.scope));
     assert.equal(shopMf.display, "standalone");
     assert.equal(adminMf.display, "standalone");
+  });
+
+  it("13. Enforces authenticated product reviews, real aggregate rating sync, Verified Purchase & delete IDOR protection", async () => {
+    const {
+      GET: getReviews,
+      POST: postReview,
+      DELETE: deleteReview,
+    } = await import("@/app/api/products/[id]/reviews/route");
+
+    // 1. Create a fresh product — initial rating must be 0 with 0 reviews (no demo 4.9!)
+    const prodRes = await postProducts(
+      makeJsonRequest(
+        "http://localhost:3000/api/products",
+        "POST",
+        {
+          name: "Real Review Test Earbuds",
+          regularPrice: 1500,
+          stock: 10,
+          category: "Audio",
+          productKind: "physical",
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(prodRes.status, 200);
+    const prod = await prodRes.json();
+
+    const initialProdGet = await getProductById(
+      makeJsonRequest(`http://localhost:3000/api/products/${prod.id}`, "GET"),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(initialProdGet.status, 200);
+    const initialProdData = await initialProdGet.json();
+    assert.equal(initialProdData.rating, 0);
+    assert.equal(initialProdData.reviewCount, 0);
+
+    // 2. Unauthenticated visitor cannot submit a review
+    const anonPost = await postReview(
+      makeJsonRequest(
+        `http://localhost:3000/api/products/${prod.id}/reviews`,
+        "POST",
+        { rating: 5, comment: "Unauthorized spam review" }
+      ),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(anonPost.status, 401);
+
+    // 3. Customer B places an order for this product, then submits a 5-star review -> verifiedPurchase = true
+    const buyRes = await postOrders(
+      makeJsonRequest(
+        "http://localhost:3000/api/orders",
+        "POST",
+        {
+          items: [{ productId: prod.id, quantity: 1 }],
+          shippingAddress: { fullName: "Alice", phone: "01711112222", address: "Dhaka" },
+          payment: { method: "Cash on Delivery" },
+        },
+        TOKEN_CUSTOMER_B
+      )
+    );
+    assert.equal(buyRes.status, 201);
+
+    const revB = await postReview(
+      makeJsonRequest(
+        `http://localhost:3000/api/products/${prod.id}/reviews`,
+        "POST",
+        { rating: 5, comment: "Amazing sound quality and fast delivery!" },
+        TOKEN_CUSTOMER_B
+      ),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(revB.status, 200);
+    const revBData = await revB.json();
+    assert.equal(revBData.review.verifiedPurchase, true);
+    assert.equal(revBData.averageRating, 5);
+    assert.equal(revBData.reviewCount, 1);
+
+    // 4. Customer C (did not buy) submits a 3-star review -> verifiedPurchase = false, average = 4.0
+    const revC = await postReview(
+      makeJsonRequest(
+        `http://localhost:3000/api/products/${prod.id}/reviews`,
+        "POST",
+        { rating: 3, comment: "Decent build, average bass." },
+        TOKEN_CUSTOMER_C
+      ),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(revC.status, 200);
+    const revCData = await revC.json();
+    assert.equal(revCData.review.verifiedPurchase, false);
+    assert.equal(revCData.averageRating, 4);
+    assert.equal(revCData.reviewCount, 2);
+
+    // 5. Public GET /api/products/[id] and GET /api/products/[id]/reviews both reflect real 4.0 / 2
+    const publicGet = await getReviews(
+      makeJsonRequest(`http://localhost:3000/api/products/${prod.id}/reviews`, "GET"),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(publicGet.status, 200);
+    const publicSummary = await publicGet.json();
+    assert.equal(publicSummary.averageRating, 4);
+    assert.equal(publicSummary.reviewCount, 2);
+
+    // 6. IDOR check: Customer C cannot delete Customer B's review
+    const idorDel = await deleteReview(
+      makeJsonRequest(
+        `http://localhost:3000/api/products/${prod.id}/reviews?reviewId=${encodeURIComponent(revBData.review.id)}`,
+        "DELETE",
+        undefined,
+        TOKEN_CUSTOMER_C
+      ),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(idorDel.status, 403);
+
+    // 7. Customer B deletes own review -> average updates cleanly to 3.0 / 1
+    const ownDel = await deleteReview(
+      makeJsonRequest(
+        `http://localhost:3000/api/products/${prod.id}/reviews?reviewId=${encodeURIComponent(revBData.review.id)}`,
+        "DELETE",
+        undefined,
+        TOKEN_CUSTOMER_B
+      ),
+      { params: Promise.resolve({ id: prod.id }) }
+    );
+    assert.equal(ownDel.status, 200);
+    const afterDel = await ownDel.json();
+    assert.equal(afterDel.averageRating, 3);
+    assert.equal(afterDel.reviewCount, 1);
+  });
+
+  it("14. Restricts Admin Customer Details API to admins and accurately aggregates ordered, cancelled, and returned items", async () => {
+    const { GET: getCustomerDetail } = await import("@/app/api/admin/customers/[uid]/route");
+
+    // 1. Seed a product + 3 distinct orders for Customer B (1 delivered, 1 cancelled, 1 refunded/returned)
+    const prodRes = await postProducts(
+      makeJsonRequest(
+        "http://localhost:3000/api/products",
+        "POST",
+        {
+          name: "Customer History Watch",
+          regularPrice: 2000,
+          stock: 10,
+          category: "Watches",
+          productKind: "physical",
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(prodRes.status, 200);
+    const prod = await prodRes.json();
+
+    const makeOrder = async (trxId: string) => {
+      const r = await postOrders(
+        makeJsonRequest(
+          "http://localhost:3000/api/orders",
+          "POST",
+          {
+            items: [{ productId: prod.id, quantity: 1 }],
+            shippingAddress: { fullName: "Alice", phone: "01711112222", address: "Dhaka" },
+            payment: { method: "bKash", senderNumber: "01711112222", transactionId: trxId },
+          },
+          TOKEN_CUSTOMER_B
+        )
+      );
+      assert.equal(r.status, 201);
+      return await r.json();
+    };
+
+    const ordDelivered = await makeOrder("TXNCUSTDET1");
+    const ordCancelled = await makeOrder("TXNCUSTDET2");
+    const ordReturned = await makeOrder("TXNCUSTDET3");
+
+    await patchOrderById(
+      makeJsonRequest(
+        `http://localhost:3000/api/orders/${ordDelivered.id}`,
+        "PATCH",
+        { paymentStatus: "confirmed", orderStatus: "delivered" },
+        TOKEN_ADMIN_D
+      ),
+      { params: Promise.resolve({ id: ordDelivered.id }) }
+    );
+    await patchOrderById(
+      makeJsonRequest(
+        `http://localhost:3000/api/orders/${ordCancelled.id}`,
+        "PATCH",
+        { orderStatus: "cancelled", cancellationReason: "Changed mind" },
+        TOKEN_ADMIN_D
+      ),
+      { params: Promise.resolve({ id: ordCancelled.id }) }
+    );
+    await patchOrderById(
+      makeJsonRequest(
+        `http://localhost:3000/api/orders/${ordReturned.id}`,
+        "PATCH",
+        { paymentStatus: "refunded", courierStatus: "returned" },
+        TOKEN_ADMIN_D
+      ),
+      { params: Promise.resolve({ id: ordReturned.id }) }
+    );
+
+    // 2. Unauthenticated & non-admin callers are denied
+    const anonRes = await getCustomerDetail(
+      makeJsonRequest("http://localhost:3000/api/admin/customers/cust_alice_001", "GET"),
+      { params: Promise.resolve({ uid: "cust_alice_001" }) }
+    );
+    assert.equal(anonRes.status, 401);
+
+    const custRes = await getCustomerDetail(
+      makeJsonRequest(
+        "http://localhost:3000/api/admin/customers/cust_alice_001",
+        "GET",
+        undefined,
+        TOKEN_CUSTOMER_B
+      ),
+      { params: Promise.resolve({ uid: "cust_alice_001" }) }
+    );
+    assert.equal(custRes.status, 401);
+
+    // 3. Admin receives complete aggregated order stats & product breakdown
+    const adminRes = await getCustomerDetail(
+      makeJsonRequest(
+        "http://localhost:3000/api/admin/customers/cust_alice_001",
+        "GET",
+        undefined,
+        TOKEN_ADMIN_D
+      ),
+      { params: Promise.resolve({ uid: "cust_alice_001" }) }
+    );
+    assert.equal(adminRes.status, 200);
+    const detail = await adminRes.json();
+    assert.equal(detail.customer.uid, "cust_alice_001");
+    assert.equal(detail.stats.totalOrders, 3);
+    assert.equal(detail.stats.completedOrders, 1);
+    assert.equal(detail.stats.cancelledOrders, 1);
+    assert.equal(detail.stats.returnedOrders, 1);
+    assert.equal(detail.orderedProducts.length, 1);
+    assert.equal(detail.orderedProducts[0].totalQty, 3);
+    assert.equal(detail.orderedProducts[0].deliveredQty, 1);
+    assert.equal(detail.orderedProducts[0].cancelledQty, 1);
+    assert.equal(detail.orderedProducts[0].returnedQty, 1);
+  });
+
+  it("15. Enforces mandatory Gmail OTP + Password setup before opening new Google accounts, while letting returning password-enabled Google users sign in", async () => {
+    const { POST: postGoogleInitiate } = await import("@/app/api/auth/google/initiate/route");
+    const { POST: postGoogleResend } = await import("@/app/api/auth/google/resend/route");
+    const { POST: postGoogleVerifyOtp } = await import("@/app/api/auth/google/verify-otp/route");
+    const { POST: postGoogleComplete } = await import("@/app/api/auth/google/complete/route");
+    const {
+      setGoogleOnboardingTestHooks,
+      resetGoogleOnboardingTestState,
+    } = await import("@/lib/security/google-onboarding");
+
+    const usersByUid = new Map<string, GoogleAuthAdapterUser & { password?: string }>();
+    const existingProfiles = new Set<string>();
+    const syncedProfiles: Array<{ uid: string; email: string }> = [];
+    const sentEmails: Array<{ to: string; otp: string }> = [];
+    let createdCounter = 1;
+
+    // Seed 3 initial Firebase Auth states:
+    // 1. Brand-new Google popup user (no password, no Firestore profile)
+    usersByUid.set("google_temp_new_001", {
+      uid: "google_temp_new_001",
+      email: "newgoogleuser@gmail.com",
+      displayName: "New Google User",
+      providerData: [{ providerId: "google.com" }],
+    });
+    // 2. Returning user who ALREADY configured a password
+    usersByUid.set("google_returning_002", {
+      uid: "google_returning_002",
+      email: "returninguser@gmail.com",
+      displayName: "Returning User",
+      providerData: [{ providerId: "google.com" }, { providerId: "password" }],
+    });
+    existingProfiles.add("google_returning_002");
+    // 3. Legacy Google-only user who ALREADY has a Firestore profile / orders but no password yet
+    usersByUid.set("google_legacy_003", {
+      uid: "google_legacy_003",
+      email: "legacyuser@gmail.com",
+      displayName: "Legacy Google User",
+      providerData: [{ providerId: "google.com" }],
+    });
+    existingProfiles.add("google_legacy_003");
+
+    setGoogleOnboardingTestHooks({
+      getUserByUid: async (uid) => usersByUid.get(uid) || null,
+      getUserByEmail: async (email) =>
+        Array.from(usersByUid.values()).find((u) => (u.email || "").toLowerCase() === email.toLowerCase()) || null,
+      deleteUser: async (uid) => {
+        usersByUid.delete(uid);
+      },
+      createUser: async (input) => {
+        const uid = `created_uid_${createdCounter++}`;
+        const rec = {
+          uid,
+          email: input.email,
+          displayName: input.displayName,
+          photoURL: input.photoURL,
+          password: input.password,
+          providerData: [{ providerId: "password" }],
+        };
+        usersByUid.set(uid, rec);
+        return rec;
+      },
+      updateUser: async (uid, input) => {
+        const current = usersByUid.get(uid);
+        if (!current) throw new Error("not found");
+        const next = {
+          ...current,
+          password: input.password,
+          displayName: input.displayName || current.displayName,
+          providerData: [...current.providerData, { providerId: "password" }],
+        };
+        usersByUid.set(uid, next);
+        return next;
+      },
+      createCustomToken: async (uid) => `custom-token-for-${uid}`,
+      hasExistingFirestoreProfile: async (uid) => existingProfiles.has(uid),
+      syncProfile: async (uid, email) => {
+        syncedProfiles.push({ uid, email });
+        existingProfiles.add(uid);
+      },
+      sendOtpEmail: async ({ to, otp }) => {
+        sentEmails.push({ to, otp });
+        return { success: true };
+      },
+    });
+
+    try {
+      // A. Returning user who already has a password -> ready immediately, NO OTP required
+      const returningRes = await postGoogleInitiate(
+        makeJsonRequest("http://localhost:3000/api/auth/google/initiate", "POST", {
+          idToken: TOKEN_GOOGLE_RETURNING,
+        })
+      );
+      assert.equal(returningRes.status, 200);
+      const returningData = await returningRes.json();
+      assert.equal(returningData.status, "ready");
+      assert.equal(sentEmails.length, 0);
+
+      // B. Brand-new Google user -> premature Auth user MUST be deleted, OTP sent, NO account created yet!
+      const newInitRes = await postGoogleInitiate(
+        makeJsonRequest("http://localhost:3000/api/auth/google/initiate", "POST", {
+          idToken: TOKEN_GOOGLE_NEW,
+        })
+      );
+      assert.equal(newInitRes.status, 200);
+      const newInitData = await newInitRes.json();
+      assert.equal(newInitData.status, "otp_required");
+      assert.equal(newInitData.email, "newgoogleuser@gmail.com");
+      assert.ok(newInitData.resendToken);
+      assert.equal(usersByUid.has("google_temp_new_001"), false, "Premature Firebase user must be deleted");
+      assert.equal(sentEmails.length, 1);
+      const issuedOtp = sentEmails[0].otp;
+      assert.match(issuedOtp, /^\d{6}$/);
+
+      // C. Forged resendToken is rejected on /resend and /verify-otp
+      const badResendRes = await postGoogleResend(
+        makeJsonRequest("http://localhost:3000/api/auth/google/resend", "POST", {
+          email: "newgoogleuser@gmail.com",
+          resendToken: "a".repeat(64),
+        })
+      );
+      assert.equal(badResendRes.status, 403);
+
+      // D. Wrong OTP is rejected and does NOT issue setupToken
+      const wrongOtpRes = await postGoogleVerifyOtp(
+        makeJsonRequest("http://localhost:3000/api/auth/google/verify-otp", "POST", {
+          email: "newgoogleuser@gmail.com",
+          otp: issuedOtp === "000000" ? "111111" : "000000",
+          resendToken: newInitData.resendToken,
+        })
+      );
+      assert.equal(wrongOtpRes.status, 400);
+
+      // E. Correct OTP verifies Gmail and issues setupToken, STILL without creating the account!
+      const verifyOtpRes = await postGoogleVerifyOtp(
+        makeJsonRequest("http://localhost:3000/api/auth/google/verify-otp", "POST", {
+          email: "newgoogleuser@gmail.com",
+          otp: issuedOtp,
+          resendToken: newInitData.resendToken,
+        })
+      );
+      assert.equal(verifyOtpRes.status, 200);
+      const verifyOtpData = await verifyOtpRes.json();
+      assert.equal(verifyOtpData.success, true);
+      assert.ok(verifyOtpData.setupToken);
+      // Confirm NO user exists for newgoogleuser@gmail.com yet until password is set!
+      assert.equal(
+        Array.from(usersByUid.values()).some((u) => u.email === "newgoogleuser@gmail.com"),
+        false,
+        "Account must NOT exist before password setup completes"
+      );
+
+      // F. OTP replay is rejected
+      const replayOtpRes = await postGoogleVerifyOtp(
+        makeJsonRequest("http://localhost:3000/api/auth/google/verify-otp", "POST", {
+          email: "newgoogleuser@gmail.com",
+          otp: issuedOtp,
+          resendToken: newInitData.resendToken,
+        })
+      );
+      assert.equal(replayOtpRes.status, 400);
+
+      // G. Weak password / mismatched confirmPassword / forged setupToken are rejected on /complete
+      const weakPwRes = await postGoogleComplete(
+        makeJsonRequest("http://localhost:3000/api/auth/google/complete", "POST", {
+          email: "newgoogleuser@gmail.com",
+          setupToken: verifyOtpData.setupToken,
+          password: "123",
+          confirmPassword: "123",
+        })
+      );
+      assert.equal(weakPwRes.status, 400);
+
+      const badTokenComplete = await postGoogleComplete(
+        makeJsonRequest("http://localhost:3000/api/auth/google/complete", "POST", {
+          email: "newgoogleuser@gmail.com",
+          setupToken: "b".repeat(64),
+          password: "StrongPassword123!",
+          confirmPassword: "StrongPassword123!",
+        })
+      );
+      assert.equal(badTokenComplete.status, 403);
+
+      // H. Valid password setup creates the account, syncs profile, and returns customToken
+      const completeRes = await postGoogleComplete(
+        makeJsonRequest("http://localhost:3000/api/auth/google/complete", "POST", {
+          email: "newgoogleuser@gmail.com",
+          setupToken: verifyOtpData.setupToken,
+          password: "StrongPassword123!",
+          confirmPassword: "StrongPassword123!",
+        })
+      );
+      assert.equal(completeRes.status, 200);
+      const completeData = await completeRes.json();
+      assert.equal(completeData.success, true);
+      assert.match(completeData.customToken, /^custom-token-for-created_uid_/);
+
+      const createdRecord = Array.from(usersByUid.values()).find(
+        (u) => u.email === "newgoogleuser@gmail.com"
+      );
+      assert.ok(createdRecord);
+      assert.equal(createdRecord?.password, "StrongPassword123!");
+      assert.equal(
+        createdRecord?.providerData.some((p) => p.providerId === "password"),
+        true
+      );
+
+      // I. Replaying setupToken fails
+      const replayComplete = await postGoogleComplete(
+        makeJsonRequest("http://localhost:3000/api/auth/google/complete", "POST", {
+          email: "newgoogleuser@gmail.com",
+          setupToken: verifyOtpData.setupToken,
+          password: "AnotherPassword123!",
+          confirmPassword: "AnotherPassword123!",
+        })
+      );
+      assert.equal(replayComplete.status, 400);
+
+      // J. Legacy Google-only user (already in Firestore): NOT deleted on initiate,
+      // still required to verify Gmail OTP + set password, and keeps their original UID!
+      const legacyInitRes = await postGoogleInitiate(
+        makeJsonRequest("http://localhost:3000/api/auth/google/initiate", "POST", {
+          idToken: TOKEN_GOOGLE_LEGACY,
+        })
+      );
+      assert.equal(legacyInitRes.status, 200);
+      const legacyInitData = await legacyInitRes.json();
+      assert.equal(legacyInitData.status, "otp_required");
+      assert.equal(usersByUid.has("google_legacy_003"), true, "Legacy user UID must be preserved");
+      const legacyOtp = sentEmails[sentEmails.length - 1].otp;
+
+      const legacyVerifyRes = await postGoogleVerifyOtp(
+        makeJsonRequest("http://localhost:3000/api/auth/google/verify-otp", "POST", {
+          email: "legacyuser@gmail.com",
+          otp: legacyOtp,
+          resendToken: legacyInitData.resendToken,
+        })
+      );
+      assert.equal(legacyVerifyRes.status, 200);
+      const legacyVerifyData = await legacyVerifyRes.json();
+
+      const legacyCompleteRes = await postGoogleComplete(
+        makeJsonRequest("http://localhost:3000/api/auth/google/complete", "POST", {
+          email: "legacyuser@gmail.com",
+          setupToken: legacyVerifyData.setupToken,
+          password: "LegacyNewPassword!99",
+          confirmPassword: "LegacyNewPassword!99",
+        })
+      );
+      assert.equal(legacyCompleteRes.status, 200);
+      const legacyCompleteData = await legacyCompleteRes.json();
+      assert.equal(legacyCompleteData.customToken, "custom-token-for-google_legacy_003");
+      assert.equal(
+        usersByUid.get("google_legacy_003")?.providerData.some((p) => p.providerId === "password"),
+        true
+      );
+    } finally {
+      resetGoogleOnboardingTestState();
+      setGoogleOnboardingTestHooks(null);
+    }
+  });
+
+  it("16. Renders all redesigned brand email templates cleanly with valid public HTTPS logo URLs and no broken empty shipping fields", async () => {
+    const { render } = await import("@react-email/render");
+    const templates = await import("@/emails/renderers/index");
+
+    const sampleItems = [{ name: "Facebook Page Boost", price: 300, quantity: 1 }];
+    const rendered: Array<{ name: string; html: string }> = [
+      {
+        name: "OtpEmail(login)",
+        html: await render(
+          templates.OtpEmail({ customerName: "Afra Tech", otp: "386249", actionType: "login" })
+        ),
+      },
+      {
+        name: "OtpEmail(google_setup)",
+        html: await render(
+          templates.OtpEmail({ customerName: "Afra Tech", otp: "914720", actionType: "google_setup" })
+        ),
+      },
+      {
+        name: "NewOrderAdminNotification(virtual)",
+        html: await render(
+          templates.NewOrderAdminNotification({
+            orderId: "0xc6ixze99",
+            customerName: "Nazmul Huda",
+            customerEmail: "hudanazmul04@gmail.com",
+            total: 300,
+            items: sampleItems,
+            shippingAddress: { fullName: "Nazmul Huda", address: "", city: "", phone: "" },
+            paymentMethod: "bKash",
+          })
+        ),
+      },
+      {
+        name: "OrderConfirmation",
+        html: await render(
+          templates.OrderConfirmation({
+            customerName: "Alice",
+            orderId: "ord_12345678",
+            items: sampleItems,
+            total: 300,
+            shippingAddress: { fullName: "Alice", address: "Dhanmondi", city: "Dhaka", phone: "01711112222" },
+            orderDate: new Date("2026-11-28T10:00:00Z"),
+            paymentMethod: "bKash",
+          })
+        ),
+      },
+      {
+        name: "PaymentConfirmed",
+        html: await render(
+          templates.PaymentConfirmed({
+            orderId: "ord_12345678",
+            customerName: "Alice",
+            amount: 300,
+            items: sampleItems,
+            paymentMethod: "bKash",
+          })
+        ),
+      },
+      {
+        name: "OrderStatusUpdate",
+        html: await render(
+          templates.OrderStatusUpdate({
+            orderId: "ord_12345678",
+            customerName: "Alice",
+            status: "shipped",
+            trackingInfo: "SF-99887766",
+          })
+        ),
+      },
+      {
+        name: "WelcomeEmail",
+        html: await render(templates.WelcomeEmail({ customerName: "Alice" })),
+      },
+      {
+        name: "PasswordResetEmail",
+        html: await render(
+          templates.PasswordResetEmail({
+            customerName: "Alice",
+            resetLink: "https://afratechpoint.shop/reset-password?oobCode=test",
+          })
+        ),
+      },
+      {
+        name: "EmailVerificationEmail",
+        html: await render(
+          templates.EmailVerificationEmail({
+            customerName: "Alice",
+            verificationLink: "https://afratechpoint.shop/verify-email?oobCode=test",
+          })
+        ),
+      },
+      {
+        name: "ContactAutoReply",
+        html: await render(templates.ContactAutoReply({ name: "Alice" })),
+      },
+      {
+        name: "ContactAdminNotification",
+        html: await render(
+          templates.ContactAdminNotification({
+            name: "Alice",
+            email: "alice@example.com",
+            subject: "Order help",
+            message: "Hello team!",
+          })
+        ),
+      },
+    ];
+
+    for (const item of rendered) {
+      assert.ok(item.html.includes("https://afratechpoint.shop/logo.png"), `${item.name} must use public HTTPS logo`);
+      assert.equal(item.html.includes("/email-logo.png"), false, `${item.name} must not emit relative /email-logo.png`);
+      assert.equal(item.html.includes("i.ibb.co.com"), false, `${item.name} must not rely on external ibb logo`);
+    }
+
+    // Virtual admin email must gracefully show digital fulfillment instead of broken empty phone icon
+    const virtualAdmin = rendered.find((r) => r.name === "NewOrderAdminNotification(virtual)")!;
+    assert.ok(virtualAdmin.html.includes("Digital / Virtual fulfillment"));
+    assert.equal(virtualAdmin.html.includes("Phone: </"), false);
+
+    // OTP email must embed contiguous 6-digit code for 1-tap copy
+    const otpHtml = rendered.find((r) => r.name === "OtpEmail(login)")!.html;
+    assert.ok(otpHtml.includes(">386249<"));
   });
 });

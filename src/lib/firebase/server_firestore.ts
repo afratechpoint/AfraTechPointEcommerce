@@ -1346,3 +1346,131 @@ export async function saveFraudCheckInFirestore(phone: string, data: any) {
     lastChecked: admin.firestore.FieldValue.serverTimestamp(),
   });
 }
+
+// --- Product Reviews & Real Aggregate Ratings ---
+export interface ProductReviewRecord {
+  id: string;
+  productId: string;
+  userId: string;
+  userName: string;
+  userPhoto?: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function computeReviewStats(reviews: Array<{ rating?: number }>) {
+  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+  let count = 0;
+
+  for (const r of reviews) {
+    const val = Math.round(Number(r?.rating || 0));
+    if (val >= 1 && val <= 5) {
+      distribution[val] = (distribution[val] || 0) + 1;
+      sum += val;
+      count += 1;
+    }
+  }
+
+  const averageRating = count > 0 ? Math.round((sum / count) * 10) / 10 : 0;
+  return {
+    averageRating,
+    reviewCount: count,
+    distribution,
+  };
+}
+
+function normalizeReviewDoc(docId: string, data: any): ProductReviewRecord {
+  const toIso = (v: any) => {
+    if (!v) return new Date().toISOString();
+    if (typeof v?.toDate === "function") return v.toDate().toISOString();
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  };
+  return {
+    id: docId,
+    productId: String(data?.productId || ""),
+    userId: String(data?.userId || ""),
+    userName: String(data?.userName || "Customer"),
+    ...(data?.userPhoto ? { userPhoto: String(data.userPhoto) } : {}),
+    rating: Math.min(5, Math.max(1, Math.round(Number(data?.rating || 5)))),
+    comment: String(data?.comment || ""),
+    verifiedPurchase: Boolean(data?.verifiedPurchase),
+    createdAt: toIso(data?.createdAt),
+    updatedAt: toIso(data?.updatedAt || data?.createdAt),
+  };
+}
+
+export async function getProductReviewsFromFirestore(productId: string): Promise<ProductReviewRecord[]> {
+  const snap = await adminDb
+    .collection("reviews")
+    .where("productId", "==", productId)
+    .get();
+
+  return snap.docs
+    .map((d: any) => normalizeReviewDoc(d.id, d.data()))
+    .sort((a: ProductReviewRecord, b: ProductReviewRecord) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+}
+
+async function syncProductAggregateRatingInFirestore(productId: string) {
+  const allReviews = await getProductReviewsFromFirestore(productId);
+  const stats = computeReviewStats(allReviews);
+  const prodRef = adminDb.collection("products").doc(productId);
+  const prodSnap = await prodRef.get();
+  if (prodSnap.exists) {
+    await prodRef.update({
+      rating: stats.averageRating,
+      reviewCount: stats.reviewCount,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  }
+  return { reviews: allReviews, ...stats };
+}
+
+export async function upsertProductReviewInFirestore(input: {
+  productId: string;
+  userId: string;
+  userName: string;
+  userPhoto?: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+}) {
+  const reviewId = `${input.productId}_${input.userId}`;
+  const ref = adminDb.collection("reviews").doc(reviewId);
+  const existing = await ref.get();
+  const nowIso = new Date().toISOString();
+  const prevCreatedAt = existing.exists
+    ? normalizeReviewDoc(existing.id, existing.data()).createdAt
+    : nowIso;
+
+  const record = stripUndefinedDeep({
+    productId: input.productId,
+    userId: input.userId,
+    userName: input.userName,
+    userPhoto: input.userPhoto || undefined,
+    rating: input.rating,
+    comment: input.comment,
+    verifiedPurchase: input.verifiedPurchase,
+    createdAt: prevCreatedAt,
+    updatedAt: nowIso,
+  });
+
+  await ref.set(record, { merge: true });
+  const summary = await syncProductAggregateRatingInFirestore(input.productId);
+  return {
+    review: normalizeReviewDoc(reviewId, record),
+    ...summary,
+  };
+}
+
+export async function deleteProductReviewInFirestore(productId: string, reviewId: string) {
+  const ref = adminDb.collection("reviews").doc(reviewId);
+  await ref.delete();
+  return await syncProductAggregateRatingInFirestore(productId);
+}

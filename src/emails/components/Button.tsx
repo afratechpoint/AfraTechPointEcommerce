@@ -9,23 +9,28 @@ interface ButtonProps {
   fullWidth?: boolean;
 }
 
-export function PrimaryButton({ href, children, color = "#111111", textColor = "#ffffff", fullWidth = false }: ButtonProps) {
+export function PrimaryButton({
+  href,
+  children,
+  color = "#111827",
+  textColor = "#ffffff",
+  fullWidth = false,
+}: ButtonProps) {
   return (
     <ReactEmailButton
       href={href}
       style={{
         backgroundColor: color,
         color: textColor,
-        borderRadius: "14px",
-        fontWeight: "800",
+        borderRadius: "8px",
+        fontWeight: "600",
         fontSize: "14px",
-        padding: "15px 36px",
+        lineHeight: "20px",
+        padding: "12px 24px",
         textDecoration: "none",
         display: "inline-block",
-        textAlign: "center",
-        letterSpacing: "0.03em",
-        boxShadow: `0 4px 14px 0 ${color}55`,
-        ...(fullWidth ? { width: "100%" } : {}),
+        textAlign: "center" as const,
+        ...(fullWidth ? { width: "100%", boxSizing: "border-box" as const } : {}),
       }}
     >
       {children}
@@ -33,22 +38,26 @@ export function PrimaryButton({ href, children, color = "#111111", textColor = "
   );
 }
 
-export function SecondaryButton({ href, children, color = "#111111" }: Omit<ButtonProps, "textColor" | "fullWidth">) {
+export function SecondaryButton({
+  href,
+  children,
+  color = "#111827",
+}: Omit<ButtonProps, "textColor" | "fullWidth">) {
   return (
     <ReactEmailButton
       href={href}
       style={{
-        backgroundColor: "transparent",
-        color: color,
-        border: `2px solid ${color}22`,
-        borderRadius: "12px",
-        fontWeight: "700",
+        backgroundColor: "#ffffff",
+        color,
+        border: "1px solid #d4d4d8",
+        borderRadius: "8px",
+        fontWeight: "600",
         fontSize: "13px",
-        padding: "12px 28px",
+        lineHeight: "18px",
+        padding: "10px 18px",
         textDecoration: "none",
         display: "inline-block",
-        textAlign: "center",
-        letterSpacing: "0.02em",
+        textAlign: "center" as const,
       }}
     >
       {children}

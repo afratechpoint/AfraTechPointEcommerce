@@ -45,7 +45,17 @@ export async function GET(
     return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
 
-  return NextResponse.json(staffCaller ? product : sanitizePublicProduct(product));
+  let enrichedProduct = product;
+  try {
+    const reviewStats = await storage.getProductReviews(id);
+    enrichedProduct = {
+      ...product,
+      rating: reviewStats.averageRating,
+      reviewCount: reviewStats.reviewCount,
+    };
+  } catch {}
+
+  return NextResponse.json(staffCaller ? enrichedProduct : sanitizePublicProduct(enrichedProduct));
 }
 
 export async function PUT(

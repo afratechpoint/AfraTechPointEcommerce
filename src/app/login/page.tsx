@@ -20,6 +20,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { signInWithToken, getFirebaseErrorMessage } from "@/lib/firebase/auth";
 import PremiumSpinner from "@/components/PremiumSpinner";
+import GoogleOnboardingFlow, {
+  type GoogleOnboardingSession,
+} from "@/components/auth/GoogleOnboardingFlow";
+import OtpInput from "@/components/auth/OtpInput";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0">
@@ -43,6 +47,7 @@ export default function LoginPage() {
 
   // Form states
   const [step, setStep]                       = useState<"form" | "otp">("form");
+  const [googleSession, setGoogleSession]     = useState<GoogleOnboardingSession | null>(null);
   const [email, setEmail]                     = useState("");
   const [password, setPassword]               = useState("");
   const [showPassword, setShowPassword]       = useState(false);
@@ -57,7 +62,7 @@ export default function LoginPage() {
   const [otp, setOtp]                         = useState<string[]>(["", "", "", "", "", ""]);
   const [isResending, setIsResending]         = useState(false);
   const [resendCountdown, setResendCountdown] = useState(60);
-  const inputRefs                             = useRef<(HTMLInputElement | null)[]>([]);
+  const verifyingOtpRef                       = useRef(false);
 
   // Countdown timer effect
   useEffect(() => {
@@ -100,7 +105,6 @@ export default function LoginPage() {
       setResendCountdown(60);
       setSuccessMsg(`A 6-digit verification code has been sent to ${email}.`);
       setOtp(["", "", "", "", "", ""]);
-      setTimeout(() => inputRefs.current[0]?.focus(), 100);
     } catch (err: any) {
       setError("Network error. Please check your internet connection.");
     } finally {
@@ -108,15 +112,16 @@ export default function LoginPage() {
     }
   };
 
-  // Step 2: Verify OTP and Sign In
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const otpCode = otp.join("");
+  // Step 2: Verify OTP and Sign In (supports both auto-submit and manual button press)
+  const submitVerifyOtp = async (overrideCode?: string) => {
+    if (verifyingOtpRef.current) return;
+    const otpCode = (overrideCode ?? otp.join("")).replace(/\D/g, "");
     if (otpCode.length !== 6) {
       setError("Please enter the complete 6-digit verification code.");
       return;
     }
 
+    verifyingOtpRef.current = true;
     setError("");
     setSuccessMsg("");
     setIsLoading(true);
@@ -147,8 +152,14 @@ export default function LoginPage() {
     } catch (err: any) {
       setError("Verification failed. Please try again.");
     } finally {
+      verifyingOtpRef.current = false;
       setIsLoading(false);
     }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitVerifyOtp();
   };
 
   // Resend OTP
@@ -175,6 +186,7 @@ export default function LoginPage() {
         return;
       }
 
+      setOtp(["", "", "", "", "", ""]);
       setResendCountdown(60);
       setSuccessMsg("A new verification code has been dispatched to your email.");
     } catch (err: any) {
@@ -182,49 +194,6 @@ export default function LoginPage() {
     } finally {
       setIsResending(false);
     }
-  };
-
-  // Handle individual OTP digit changes
-  const handleOtpChange = (index: number, val: string) => {
-    const clean = val.replace(/\D/g, "");
-    if (clean.length > 1) {
-      const digits = clean.slice(0, 6).split("");
-      const next = [...otp];
-      digits.forEach((d, i) => {
-        if (i < 6) next[i] = d;
-      });
-      setOtp(next);
-      const nextIndex = Math.min(digits.length, 5);
-      inputRefs.current[nextIndex]?.focus();
-      return;
-    }
-
-    const next = [...otp];
-    next[index] = clean;
-    setOtp(next);
-
-    if (clean && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleOtpPaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const paste = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!paste) return;
-    const next = [...otp];
-    for (let i = 0; i < paste.length; i++) {
-      next[i] = paste[i];
-    }
-    setOtp(next);
-    const nextIndex = Math.min(paste.length, 5);
-    inputRefs.current[nextIndex]?.focus();
   };
 
   const handleResetPassword = async () => {
@@ -258,12 +227,28 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setError("");
+    setSuccessMsg("");
     setIsGoogleLoading(true);
     try {
-      await googleSignIn();
+      const outcome = await googleSignIn();
+      if (outcome.status === "otp_required") {
+        setGoogleSession({
+          email: outcome.email,
+          name: outcome.name,
+          resendToken: outcome.resendToken,
+          reusedExistingOtp: outcome.reusedExistingOtp,
+          cooldownRemainingSeconds: outcome.cooldownRemainingSeconds,
+          message: outcome.message,
+        });
+        return;
+      }
       router.push("/");
     } catch (err: any) {
-      setError(getFirebaseErrorMessage(err.code));
+      setError(
+        err?.code
+          ? getFirebaseErrorMessage(err.code)
+          : err?.message || "Google sign-in failed. Please try again."
+      );
     } finally {
       setIsGoogleLoading(false);
     }
@@ -323,7 +308,21 @@ export default function LoginPage() {
           transition={{ duration: 0.4 }}
           className="w-full max-w-md"
         >
-          {step === "otp" ? (
+          {googleSession ? (
+            <GoogleOnboardingFlow
+              session={googleSession}
+              backLabel="Back to sign in"
+              onCancel={() => {
+                setGoogleSession(null);
+                setError("");
+                setSuccessMsg("");
+              }}
+              onCompleted={() => {
+                setGoogleSession(null);
+                router.push("/");
+              }}
+            />
+          ) : step === "otp" ? (
             /* ══════════════════════════════════════════════════════════════ */
             /* ── STEP 2: OTP VERIFICATION SCREEN ────────────────────────── */
             /* ══════════════════════════════════════════════════════════════ */
@@ -379,22 +378,14 @@ export default function LoginPage() {
 
               {/* OTP Form */}
               <form onSubmit={handleVerifyOtp} className="space-y-6">
-                <div className="flex justify-between gap-2.5" onPaste={handleOtpPaste}>
-                  {otp.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      ref={(el) => { inputRefs.current[idx] = el; }}
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-bold font-mono rounded-xl bg-gray-50 border-2 border-gray-200 focus:border-black focus:bg-white focus:outline-none transition-all shadow-sm"
-                    />
-                  ))}
-                </div>
+                <OtpInput
+                  value={otp}
+                  onChange={setOtp}
+                  onComplete={(code) => {
+                    void submitVerifyOtp(code);
+                  }}
+                  disabled={isLoading}
+                />
 
                 <button
                   type="submit"

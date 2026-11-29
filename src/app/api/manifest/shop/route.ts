@@ -1,6 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getAppUrl } from "@/lib/app-url";
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
+  const appUrl = getAppUrl();
+  const reqOrigin = request?.nextUrl?.origin;
+  const manifestUrls = Array.from(
+    new Set([
+      ...(reqOrigin ? [`${reqOrigin}/api/manifest/shop`] : []),
+      `${appUrl}/api/manifest/shop`,
+    ])
+  );
   const manifest = {
     name: "Afra Tech Point",
     short_name: "Afra Tech",
@@ -14,6 +23,11 @@ export async function GET() {
     background_color: "#ffffff",
     theme_color: "#111111",
     orientation: "any",
+    prefer_related_applications: false,
+    related_applications: manifestUrls.map((url) => ({
+      platform: "webapp",
+      url,
+    })),
     icons: [
       {
         src: "/icons/shop-icon-192.png",

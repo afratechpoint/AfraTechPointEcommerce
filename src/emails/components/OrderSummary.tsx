@@ -17,124 +17,115 @@ interface OrderSummaryProps {
   paymentMethod?: string;
 }
 
-export function OrderSummary({ 
-  items, 
-  total, 
-  currency = "৳", 
-  deliveryCharge = 0, 
-  discount = 0, 
-  paymentMethod 
+export function OrderSummary({
+  items,
+  total,
+  currency = "৳",
+  deliveryCharge = 0,
+  discount = 0,
+  paymentMethod,
 }: OrderSummaryProps) {
-  const subtotal = (items || []).reduce((acc, item) => acc + (Number(item.price) * item.quantity), 0);
+  const safeItems = items || [];
+  const subtotal = safeItems.reduce(
+    (acc, item) => acc + Number(item.price || 0) * Number(item.quantity || 1),
+    0
+  );
 
   return (
     <Section style={wrapper}>
-
-      {/* Header */}
-      <Section style={header}>
+      {/* Table Header */}
+      <Section style={tableHeader}>
         <Row>
           <Column>
-            <Text style={headerText}>🛍️ &nbsp;Order Summary</Text>
+            <Text style={tableHeaderText}>
+              Order Summary ({safeItems.length} item{safeItems.length !== 1 ? "s" : ""})
+            </Text>
           </Column>
           <Column align="right">
-            <Text style={{ ...headerText, opacity: 0.6 }}>{(items || []).length} item{(items || []).length !== 1 ? "s" : ""}</Text>
+            <Text style={tableHeaderText}>Amount</Text>
           </Column>
         </Row>
       </Section>
 
-      {/* Items */}
-      <Section style={{ padding: "4px 24px" }}>
-        {(items || []).map((item, index) => (
+      {/* Item Rows */}
+      <Section style={{ padding: "0 20px" }}>
+        {safeItems.map((item, index) => (
           <React.Fragment key={index}>
             <Row style={{ padding: "14px 0" }}>
-              {/* Item number badge */}
-              <Column style={{ width: "32px", paddingRight: "12px", verticalAlign: "middle" }}>
-                <Text style={itemBadge}>{index + 1}</Text>
-              </Column>
-              {/* Name + Variant */}
-              <Column style={{ verticalAlign: "middle" }}>
+              <Column style={{ verticalAlign: "top", paddingRight: "12px" }}>
                 <Text style={itemName}>{item.name}</Text>
-                {item.variantName && (
-                  <Text style={itemVariant}>{item.variantName}</Text>
-                )}
-                <Text style={itemQty}>
-                  {item.quantity} × {currency}{Number(item.price).toFixed(2)}
+                {item.variantName && <Text style={itemMeta}>{item.variantName}</Text>}
+                <Text style={itemMeta}>
+                  Qty {item.quantity} &times; {currency}
+                  {Number(item.price || 0).toFixed(2)}
                 </Text>
               </Column>
-              {/* Price */}
-              <Column align="right" style={{ verticalAlign: "middle" }}>
+              <Column align="right" style={{ verticalAlign: "top", whiteSpace: "nowrap" as const }}>
                 <Text style={itemTotal}>
-                  {currency}{(Number(item.price) * item.quantity).toFixed(2)}
+                  {currency}
+                  {(Number(item.price || 0) * Number(item.quantity || 1)).toFixed(2)}
                 </Text>
               </Column>
             </Row>
-            {index < (items || []).length - 1 && (
-              <Hr style={{ borderColor: "#f0f0f0", margin: "0" }} />
-            )}
+            {index < safeItems.length - 1 && <Hr style={rowDivider} />}
           </React.Fragment>
         ))}
       </Section>
 
-      {/* Totals */}
+      {/* Totals Breakdown */}
       <Section style={totalsSection}>
-        {/* Subtotal */}
-        <Row style={{ marginBottom: "8px" }}>
+        <Row style={{ marginBottom: "6px" }}>
           <Column>
             <Text style={totalLabel}>Subtotal</Text>
           </Column>
           <Column align="right">
-            <Text style={totalValue}>{currency}{subtotal.toFixed(2)}</Text>
-          </Column>
-        </Row>
-
-        {/* Discount */}
-        {discount > 0 && (
-          <Row style={{ marginBottom: "8px" }}>
-            <Column>
-              <Text style={{ ...totalLabel, color: "#4ade80" }}>Discount</Text>
-            </Column>
-            <Column align="right">
-              <Text style={{ ...totalValue, color: "#4ade80" }}>-{currency}{discount.toFixed(2)}</Text>
-            </Column>
-          </Row>
-        )}
-
-        {/* Delivery Charge */}
-        <Row style={{ marginBottom: "12px" }}>
-          <Column>
-            <Text style={totalLabel}>Delivery Charge</Text>
-          </Column>
-          <Column align="right">
             <Text style={totalValue}>
-              {deliveryCharge > 0 ? `${currency}${deliveryCharge.toFixed(2)}` : "Free"}
+              {currency}
+              {subtotal.toFixed(2)}
             </Text>
           </Column>
         </Row>
 
-        <Hr style={{ borderColor: "rgba(255,255,255,0.15)", margin: "0 0 12px" }} />
-        
-        {/* Grand Total */}
-        <Row style={{ marginBottom: paymentMethod ? "12px" : "0px" }}>
-          <Column>
-            <Text style={grandTotalLabel}>Grand Total</Text>
-          </Column>
-          <Column align="right">
-            <Text style={grandTotalValue}>{currency}{Number(total).toFixed(2)}</Text>
-          </Column>
-        </Row>
-
-        {/* Payment Method Badge */}
-        {paymentMethod && (
-          <Row>
+        {discount > 0 && (
+          <Row style={{ marginBottom: "6px" }}>
+            <Column>
+              <Text style={{ ...totalLabel, color: "#047857" }}>Discount</Text>
+            </Column>
             <Column align="right">
-              <Text style={paymentBadge}>
-                Paid via {paymentMethod}
+              <Text style={{ ...totalValue, color: "#047857" }}>
+                -{currency}
+                {Number(discount).toFixed(2)}
               </Text>
             </Column>
           </Row>
         )}
-      </Section>
 
+        <Row style={{ marginBottom: "12px" }}>
+          <Column>
+            <Text style={totalLabel}>Delivery</Text>
+          </Column>
+          <Column align="right">
+            <Text style={totalValue}>
+              {deliveryCharge > 0 ? `${currency}${Number(deliveryCharge).toFixed(2)}` : "Free"}
+            </Text>
+          </Column>
+        </Row>
+
+        <Hr style={totalsDivider} />
+
+        <Row style={{ paddingTop: "12px" }}>
+          <Column style={{ verticalAlign: "middle" }}>
+            <Text style={grandTotalLabel}>Total</Text>
+            {paymentMethod && <Text style={paymentMethodText}>Paid via {paymentMethod}</Text>}
+          </Column>
+          <Column align="right" style={{ verticalAlign: "middle" }}>
+            <Text style={grandTotalValue}>
+              {currency}
+              {Number(total || 0).toFixed(2)}
+            </Text>
+          </Column>
+        </Row>
+      </Section>
     </Section>
   );
 }
@@ -142,113 +133,101 @@ export function OrderSummary({
 /* ── Styles ─────────────────────────────────────────────────────────── */
 
 const wrapper: React.CSSProperties = {
-  backgroundColor: "#fafafa",
-  borderRadius: "20px",
-  border: "1.5px solid #eeeeee",
+  backgroundColor: "#ffffff",
+  borderRadius: "10px",
+  border: "1px solid #e4e4e7",
   overflow: "hidden",
-  marginBottom: "28px",
+  marginBottom: "24px",
 };
 
-const header: React.CSSProperties = {
-  padding: "16px 24px",
-  backgroundColor: "#111111",
+const tableHeader: React.CSSProperties = {
+  padding: "11px 20px",
+  backgroundColor: "#f9fafb",
+  borderBottom: "1px solid #e4e4e7",
 };
 
-const headerText: React.CSSProperties = {
-  color: "#ffffff",
+const tableHeaderText: React.CSSProperties = {
+  color: "#71717a",
   fontSize: "11px",
-  fontWeight: "800",
+  fontWeight: "600",
   textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
+  letterSpacing: "0.06em",
   margin: "0",
 };
 
-const itemBadge: React.CSSProperties = {
-  width: "24px",
-  height: "24px",
-  backgroundColor: "#f0f0f0",
-  borderRadius: "8px",
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#888888",
-  textAlign: "center" as const,
-  lineHeight: "24px",
+const rowDivider: React.CSSProperties = {
+  borderColor: "#f4f4f5",
   margin: "0",
 };
 
 const itemName: React.CSSProperties = {
   fontSize: "14px",
-  color: "#111111",
+  color: "#111827",
+  margin: "0 0 2px",
+  fontWeight: "600",
+  lineHeight: "20px",
+};
+
+const itemMeta: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  margin: "0",
+  lineHeight: "18px",
+};
+
+const itemTotal: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#111827",
+  margin: "0",
+  fontWeight: "600",
+  lineHeight: "20px",
+};
+
+const totalsSection: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  borderTop: "1px solid #e4e4e7",
+  padding: "16px 20px",
+};
+
+const totalLabel: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  margin: "0",
+  lineHeight: "20px",
+};
+
+const totalValue: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#18181b",
+  margin: "0",
+  fontWeight: "500",
+  lineHeight: "20px",
+};
+
+const totalsDivider: React.CSSProperties = {
+  borderColor: "#e4e4e7",
+  margin: "0",
+};
+
+const grandTotalLabel: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#111827",
   margin: "0",
   fontWeight: "700",
   lineHeight: "20px",
 };
 
-const itemVariant: React.CSSProperties = {
-  fontSize: "11px",
-  color: "#888888",
+const paymentMethodText: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
   margin: "2px 0 0",
-  fontWeight: "500",
-};
-
-const itemQty: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "3px 0 0",
-  fontWeight: "500",
-};
-
-const itemTotal: React.CSSProperties = {
-  fontSize: "14px",
-  color: "#111111",
-  margin: "0",
-  fontWeight: "800",
-};
-
-const totalsSection: React.CSSProperties = {
-  backgroundColor: "#111111",
-  padding: "20px 24px",
-};
-
-const totalLabel: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "0",
-  fontWeight: "600",
-};
-
-const totalValue: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#ffffff",
-  margin: "0",
-  fontWeight: "700",
-};
-
-const grandTotalLabel: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#cccccc",
-  margin: "0",
-  fontWeight: "700",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.1em",
+  lineHeight: "16px",
 };
 
 const grandTotalValue: React.CSSProperties = {
-  fontSize: "22px",
-  color: "#ffffff",
+  fontSize: "18px",
+  color: "#111827",
   margin: "0",
-  fontWeight: "900",
-};
-
-const paymentBadge: React.CSSProperties = {
-  display: "inline-block",
-  fontSize: "9px",
-  fontWeight: "900",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.1em",
-  backgroundColor: "rgba(255,255,255,0.08)",
-  color: "#aaaaaa",
-  borderRadius: "6px",
-  padding: "4px 10px",
-  margin: "0",
+  fontWeight: "700",
+  lineHeight: "24px",
 };

@@ -4,72 +4,6 @@ import { getShopUrl } from "../utils";
 import { BaseLayout } from "../components/Layout";
 import { PrimaryButton } from "../components/Button";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroEmoji: React.CSSProperties = {
-  fontSize: "48px",
-  margin: "0 0 8px",
-  textAlign: "center",
-};
-
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 14px",
-  letterSpacing: "-0.03em",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const warningBox: React.CSSProperties = {
-  backgroundColor: "#fff7ed",
-  border: "1.5px solid #fed7aa",
-  borderRadius: "16px",
-  padding: "20px 24px",
-  marginBottom: "28px",
-};
-
-const warningText: React.CSSProperties = {
-  fontSize: "14px",
-  color: "#9a3412",
-  lineHeight: "22px",
-  margin: "0",
-};
-
-const fallbackBox: React.CSSProperties = {
-  backgroundColor: "#f8f8f8",
-  borderRadius: "16px",
-  padding: "16px 20px",
-};
-
-const fallbackLabel: React.CSSProperties = {
-  fontSize: "11px",
-  color: "#aaaaaa",
-  margin: "0 0 6px",
-  fontWeight: "700",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.15em",
-};
-
-const fallbackValue: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#3b82f6",
-  margin: "0",
-  wordBreak: "break-all",
-};
-
-const ctaNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "16px 0 0",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface PasswordResetEmailProps {
   customerName: string;
   resetLink: string;
@@ -84,56 +18,39 @@ export default function PasswordResetEmail({
   shopUrl: propShop,
 }: PasswordResetEmailProps) {
   const shopUrl = propShop || getShopUrl();
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
 
   return (
     <BaseLayout
-      previewText="Reset your Afra Tech Point password 🔐"
-      accentColor="#dc2626"
-      accentLabel="Security Alert"
-      badgeEmoji="🔐"
-      logoUrl={finalLogoUrl}
+      previewText="Reset your Afra Tech Point password"
+      accentColor="#111827"
+      accentLabel="Security"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroEmoji}>🛡️</Text>
-        <Text style={heroTitle}>Reset Your Password</Text>
-        <Text style={heroSub}>
-          Hi <strong style={{ color: "#111111" }}>{customerName}</strong>, we
-          received a request to reset your Afra Tech Point account password. No
-          changes have been made yet.
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={heading}>Reset your password</Text>
+        <Text style={paragraph}>
+          Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{customerName}</strong>, we received a request to reset the password for your Afra Tech Point account. Click the button below to choose a new password.
         </Text>
       </Section>
 
-      {/* CTA */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <PrimaryButton href={resetLink} color="#dc2626">
-          Reset My Password →
+      <Section style={{ marginBottom: "24px" }}>
+        <PrimaryButton href={resetLink} color="#111827" fullWidth>
+          Reset Password
         </PrimaryButton>
-        <Text style={ctaNote}>
-          This link expires in{" "}
-          <strong style={{ color: "#333333" }}>1 hour</strong> for your
-          security.
+        <Text style={expiryNote}>This link expires in 1 hour.</Text>
+      </Section>
+
+      <Section style={securityNote}>
+        <Text style={securityText}>
+          If you did not request a password reset, you can safely ignore this email. Your existing password will remain unchanged.
         </Text>
       </Section>
 
-      {/* Warning box */}
-      <Section style={warningBox}>
-        <Text style={warningText}>
-          <strong>Didn't request this?</strong> If you didn't ask to reset your
-          password, please ignore this email. Your account remains completely
-          secure.
-        </Text>
-      </Section>
-
-      {/* Fallback link */}
       <Section style={fallbackBox}>
-        <Text style={fallbackLabel}>
-          Button not working? Copy this link:
-        </Text>
+        <Text style={fallbackLabel}>If the button doesn&apos;t work, paste this link into your browser:</Text>
         <Text style={fallbackValue}>
-          <Link href={resetLink} style={{ color: "#3b82f6" }}>
+          <Link href={resetLink} style={fallbackLink}>
             {resetLink}
           </Link>
         </Text>
@@ -141,3 +58,66 @@ export default function PasswordResetEmail({
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 12px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const expiryNote: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  textAlign: "center" as const,
+  margin: "10px 0 0",
+};
+
+const securityNote: React.CSSProperties = {
+  borderTop: "1px solid #f0f0f2",
+  paddingTop: "18px",
+  marginBottom: "18px",
+};
+
+const securityText: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  lineHeight: "20px",
+  margin: "0",
+};
+
+const fallbackBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "8px",
+  padding: "14px 16px",
+};
+
+const fallbackLabel: React.CSSProperties = {
+  fontSize: "11px",
+  color: "#71717a",
+  margin: "0 0 6px",
+};
+
+const fallbackValue: React.CSSProperties = {
+  fontSize: "12px",
+  margin: "0",
+  wordBreak: "break-all" as const,
+  lineHeight: "18px",
+};
+
+const fallbackLink: React.CSSProperties = {
+  color: "#111827",
+  textDecoration: "underline",
+};

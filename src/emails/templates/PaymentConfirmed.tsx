@@ -5,70 +5,6 @@ import { PrimaryButton } from "../components/Button";
 import { getShopUrl } from "../utils";
 import { OrderSummary } from "../components/OrderSummary";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroEmoji: React.CSSProperties = {
-  fontSize: "48px",
-  margin: "0 0 8px",
-  textAlign: "center",
-};
-
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 14px",
-  letterSpacing: "-0.03em",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const amountBox: React.CSSProperties = {
-  backgroundColor: "#f0fdf4",
-  border: "1.5px solid #bbf7d0",
-  borderRadius: "20px",
-  padding: "28px",
-  marginBottom: "32px",
-  textAlign: "center",
-};
-
-const boxLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#16a34a",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 8px",
-};
-
-const amountText: React.CSSProperties = {
-  fontSize: "36px",
-  fontWeight: "900",
-  color: "#15803d",
-  margin: "0",
-};
-
-const orderRef: React.CSSProperties = {
-  fontSize: "11px",
-  fontWeight: "700",
-  color: "#16a34a",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.1em",
-  marginTop: "8px",
-  opacity: 0.7,
-};
-
-const ctaNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "16px 0 0",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface PaymentConfirmedProps {
   orderId: string;
   customerName: string;
@@ -99,44 +35,47 @@ export default function PaymentConfirmed({
   const shopUrl = propShop || getShopUrl();
   const orderUrl = `${shopUrl}/account?tab=orders`;
   const shortId = orderId.slice(0, 8).toUpperCase();
-
-  // ডিফল্ট লোগো URL
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
+  const displayAmount = amount !== undefined ? amount : total;
 
   return (
     <BaseLayout
-      previewText={`💰 Payment Confirmed — Order #${shortId}`}
-      accentColor="#16a34a"
-      accentLabel="Payment Successful"
-      badgeEmoji="💰"
-      logoUrl={finalLogoUrl}
+      previewText={`Payment verified for order #${shortId} — Afra Tech Point`}
+      accentColor="#111827"
+      accentLabel="Payment Receipt"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroEmoji}>💳</Text>
-        <Text style={heroTitle}>Payment Received!</Text>
-        <Text style={heroSub}>
-          Hi <strong style={{ color: "#111111" }}>{customerName}</strong>,
-          we've successfully verified your payment. Your order is now being
-          processed and readied for shipment.
+      {/* Header */}
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={statusPill}>Payment Verified</Text>
+        <Text style={heading}>We received your payment</Text>
+        <Text style={paragraph}>
+          Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{customerName}</strong>, your payment has been verified. Your order is now being processed.
         </Text>
       </Section>
 
-      {/* Amount Card — Emphasized */}
-      {amount !== undefined && (
-        <Section style={amountBox}>
-          <Text style={boxLabel}>Total Paid</Text>
-          <Text style={amountText}>
-            {currency}
-            {Number(amount).toFixed(2)}
-          </Text>
-          <Text style={orderRef}>Order Ref: #{shortId}</Text>
+      {/* Clean Payment Strip */}
+      {displayAmount !== undefined && (
+        <Section style={receiptBox}>
+          <Row>
+            <Column style={{ width: "50%", paddingRight: "12px", borderRight: "1px solid #e4e4e7" }}>
+              <Text style={metaLabel}>Amount Paid</Text>
+              <Text style={amountValue}>
+                {currency}
+                {Number(displayAmount).toFixed(2)}
+              </Text>
+            </Column>
+            <Column style={{ width: "50%", paddingLeft: "16px" }}>
+              <Text style={metaLabel}>Order Reference</Text>
+              <Text style={refValue}>#{shortId}</Text>
+              {paymentMethod && <Text style={methodSub}>via {paymentMethod}</Text>}
+            </Column>
+          </Row>
         </Section>
       )}
 
-      {/* Order Summary — Full details */}
-      {items && (
+      {/* Order Summary */}
+      {items && items.length > 0 && (
         <OrderSummary
           items={items}
           total={total || amount || 0}
@@ -147,14 +86,90 @@ export default function PaymentConfirmed({
       )}
 
       {/* CTA */}
-      <Section style={{ textAlign: "center" }}>
-        <PrimaryButton href={orderUrl} color="#16a34a">
-          View Order Status →
+      <Section>
+        <PrimaryButton href={orderUrl} color="#111827" fullWidth>
+          View Order Status
         </PrimaryButton>
-        <Text style={ctaNote}>
-          We'll notify you as soon as your package ships.
+        <Text style={helperNote}>
+          You will receive an email update as soon as your order status changes.
         </Text>
       </Section>
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const statusPill: React.CSSProperties = {
+  display: "inline-block",
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#065f46",
+  backgroundColor: "#ecfdf5",
+  border: "1px solid #a7f3d0",
+  borderRadius: "6px",
+  padding: "3px 10px",
+  margin: "0 0 12px",
+};
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 10px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const receiptBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "18px 20px",
+  marginBottom: "24px",
+};
+
+const metaLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 4px",
+};
+
+const amountValue: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#065f46",
+  margin: "0",
+};
+
+const refValue: React.CSSProperties = {
+  fontSize: "15px",
+  fontWeight: "700",
+  color: "#111827",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  margin: "0",
+};
+
+const methodSub: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  margin: "2px 0 0",
+};
+
+const helperNote: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  textAlign: "center" as const,
+  margin: "12px 0 0",
+  lineHeight: "18px",
+};

@@ -5,88 +5,6 @@ import { OrderSummary } from "../components/OrderSummary";
 import { PrimaryButton } from "../components/Button";
 import { getShopUrl } from "../utils";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroEmoji: React.CSSProperties = {
-  fontSize: "48px",
-  margin: "0 0 8px",
-  textAlign: "center",
-};
-
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 14px",
-  letterSpacing: "-0.03em",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const infoStrip: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "16px",
-  padding: "20px 0",
-  marginBottom: "28px",
-};
-
-const infoLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "700",
-  color: "#aaaaaa",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 4px",
-};
-
-const infoValue: React.CSSProperties = {
-  fontSize: "13px",
-  fontWeight: "800",
-  color: "#111111",
-  margin: "0",
-};
-
-const shippingBox: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "16px",
-  padding: "20px 24px",
-  marginBottom: "28px",
-};
-
-const boxLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#aaaaaa",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 12px",
-};
-
-const shippingName: React.CSSProperties = {
-  fontSize: "15px",
-  fontWeight: "800",
-  color: "#111111",
-  margin: "0 0 6px",
-};
-
-const shippingAddr: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#555555",
-  margin: "0",
-  lineHeight: "22px",
-};
-
-const ctaNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "16px 0 0",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface OrderConfirmationProps {
   customerName: string;
   orderId: string;
@@ -117,45 +35,49 @@ export default function OrderConfirmation({
   const shopUrl = propShop || getShopUrl();
   const orderUrl = `${shopUrl}/account?tab=orders`;
   const shortId = orderId.slice(0, 8).toUpperCase();
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
 
   const formattedDate = new Date(orderDate).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
+    month: "short",
     day: "numeric",
     year: "numeric",
   });
 
+  const shipName = String(shippingAddress?.fullName || "").trim();
+  const shipAddr = String(shippingAddress?.address || "").trim();
+  const shipCity = [shippingAddress?.city, shippingAddress?.postalCode]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean)
+    .join(", ");
+  const shipPhone = String(shippingAddress?.phone || "").trim();
+  const hasPhysicalShipping = Boolean(shipAddr || shipCity || shipPhone);
+
   return (
     <BaseLayout
-      previewText={`✅ Order Confirmed — #${shortId}. We're preparing it now!`}
-      accentColor="#16a34a"
-      accentLabel={`Order #${shortId} Confirmed`}
-      badgeEmoji="✅"
-      logoUrl={finalLogoUrl}
+      previewText={`Order #${shortId} confirmed — Thank you for shopping with Afra Tech Point`}
+      accentColor="#111827"
+      accentLabel="Order Receipt"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroEmoji}>🎉</Text>
-        <Text style={heroTitle}>Order Confirmed!</Text>
-        <Text style={heroSub}>
-          Hi <strong style={{ color: "#111111" }}>{customerName}</strong>, your
-          order has been received and we're already preparing it. You'll receive
-          a shipping notification soon.
+      {/* Header */}
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={statusPill}>Order Confirmed</Text>
+        <Text style={heading}>Thank you for your order</Text>
+        <Text style={paragraph}>
+          Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{customerName}</strong>, we have received your order and our team is preparing it. We will notify you with updates along the way.
         </Text>
       </Section>
 
-      {/* Info strip */}
-      <Section style={infoStrip}>
+      {/* Order Meta */}
+      <Section style={metaBox}>
         <Row>
-          <Column style={{ textAlign: "center", borderRight: "1px solid #e5e5e5" }}>
-            <Text style={infoLabel}>Order ID</Text>
-            <Text style={infoValue}>#{shortId}</Text>
+          <Column style={{ width: "50%", paddingRight: "12px", borderRight: "1px solid #e4e4e7" }}>
+            <Text style={metaLabel}>Order Number</Text>
+            <Text style={metaValueMono}>#{shortId}</Text>
           </Column>
-          <Column style={{ textAlign: "center" }}>
-            <Text style={infoLabel}>Date</Text>
-            <Text style={infoValue}>{formattedDate}</Text>
+          <Column style={{ width: "50%", paddingLeft: "16px" }}>
+            <Text style={metaLabel}>Order Date</Text>
+            <Text style={metaValue}>{formattedDate}</Text>
           </Column>
         </Row>
       </Section>
@@ -169,29 +91,119 @@ export default function OrderConfirmation({
         paymentMethod={paymentMethod}
       />
 
-      {/* Shipping Info */}
-      <Section style={shippingBox}>
-        <Text style={boxLabel}>📍 &nbsp;Shipping To</Text>
-        <Text style={shippingName}>{shippingAddress?.fullName}</Text>
-        <Text style={shippingAddr}>
-          {shippingAddress?.address}
-          <br />
-          {shippingAddress?.city}
-          {shippingAddress?.postalCode ? `, ${shippingAddress.postalCode}` : ""}
-          <br />
-          📞 {shippingAddress?.phone}
-        </Text>
-      </Section>
+      {/* Shipping / Delivery Details */}
+      {hasPhysicalShipping && (
+        <Section style={shippingCard}>
+          <Text style={metaLabel}>Shipping Address</Text>
+          {shipName && <Text style={shippingName}>{shipName}</Text>}
+          {shipAddr && <Text style={shippingLine}>{shipAddr}</Text>}
+          {shipCity && <Text style={shippingLine}>{shipCity}</Text>}
+          {shipPhone && <Text style={shippingLine}>Phone: {shipPhone}</Text>}
+        </Section>
+      )}
 
       {/* CTA */}
-      <Section style={{ textAlign: "center", marginTop: "8px" }}>
-        <PrimaryButton href={orderUrl} color="#16a34a">
-          Track Your Order →
+      <Section>
+        <PrimaryButton href={orderUrl} color="#111827" fullWidth>
+          View Order Status
         </PrimaryButton>
-        <Text style={ctaNote}>
-          We'll send you an email the moment your order ships.
+        <Text style={helperNote}>
+          You can track delivery progress and download receipts anytime from your account.
         </Text>
       </Section>
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const statusPill: React.CSSProperties = {
+  display: "inline-block",
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#065f46",
+  backgroundColor: "#ecfdf5",
+  border: "1px solid #a7f3d0",
+  borderRadius: "6px",
+  padding: "3px 10px",
+  margin: "0 0 12px",
+};
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 10px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const metaBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "16px 20px",
+  marginBottom: "20px",
+};
+
+const metaLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 6px",
+};
+
+const metaValue: React.CSSProperties = {
+  fontSize: "14px",
+  fontWeight: "600",
+  color: "#111827",
+  margin: "0",
+};
+
+const metaValueMono: React.CSSProperties = {
+  fontSize: "14px",
+  fontWeight: "700",
+  color: "#111827",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  margin: "0",
+};
+
+const shippingCard: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "16px 20px",
+  marginBottom: "24px",
+};
+
+const shippingName: React.CSSProperties = {
+  fontSize: "14px",
+  fontWeight: "600",
+  color: "#111827",
+  margin: "0 0 2px",
+  lineHeight: "20px",
+};
+
+const shippingLine: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  margin: "0",
+  lineHeight: "20px",
+};
+
+const helperNote: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  textAlign: "center" as const,
+  margin: "12px 0 0",
+  lineHeight: "18px",
+};

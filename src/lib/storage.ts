@@ -1,13 +1,23 @@
 import { cache } from "react";
-import { readData, writeData, settingsFile, productsFile, ordersFile, profilesFile } from "./db";
+import {
+  readData,
+  writeData,
+  settingsFile,
+  productsFile,
+  ordersFile,
+  profilesFile,
+  reviewsFile,
+} from "./db";
 import path from "path";
 import crypto from "crypto";
 import { FALLBACK_PRODUCTS, FALLBACK_SETTINGS, FALLBACK_ORDERS } from "./fallback_constants";
 import { emitRealtime, onRealtimeCacheInvalidate, ensureFirestoreWatchers } from "./realtime-bus";
 import {
   computeAtomicOrderCheckout,
+  computeReviewStats,
   OrderBusinessError,
   stripRestrictedProfileFields,
+  type ProductReviewRecord,
 } from "./firebase/server_firestore";
 import { hasPerVariantStock, resolveVirtualStockMode } from "./inventory";
 
@@ -881,6 +891,131 @@ export const storage = {
       } catch {}
     }
     return 0;
+  },
+
+  // ── Product Reviews & Aggregate Rating Sync ────────────────────────────
+  async getProductReviews(productId: string): Promise<{
+    reviews: ProductReviewRecord[];
+    averageRating: number;
+    reviewCount: number;
+    distribution: Record<number, number>;
+  }> {
+    if (isFirebaseEnabled()) {
+      try {
+        const { getProductReviewsFromFirestore } = await getAdapter();
+        const reviews = await getProductReviewsFromFirestore(productId);
+        return { reviews, ...computeReviewStats(reviews) };
+      } catch (err) {
+        console.warn("Firestore reviews fetch failed. Using local fallback.", err);
+      }
+    }
+
+    const allReviews: ProductReviewRecord[] = await readData(reviewsFile, []);
+    const reviews = allReviews
+      .filter((r) => r.productId === productId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return { reviews, ...computeReviewStats(reviews) };
+  },
+
+  async upsertProductReview(input: {
+    productId: string;
+    userId: string;
+    userName: string;
+    userPhoto?: string;
+    rating: number;
+    comment: string;
+    verifiedPurchase: boolean;
+  }) {
+    if (isFirebaseEnabled()) {
+      const { upsertProductReviewInFirestore } = await getAdapter();
+      const result = await upsertProductReviewInFirestore(input);
+      memoryCache.products = undefined;
+      memoryCache.productsFetchedAt = 0;
+      emitRealtime("products");
+      return result;
+    }
+
+    const allReviews: ProductReviewRecord[] = await readData(reviewsFile, []);
+    const reviewId = `${input.productId}_${input.userId}`;
+    const nowIso = new Date().toISOString();
+    const existingIdx = allReviews.findIndex((r) => r.id === reviewId);
+    const createdAt = existingIdx !== -1 ? allReviews[existingIdx].createdAt : nowIso;
+
+    const record: ProductReviewRecord = {
+      id: reviewId,
+      productId: input.productId,
+      userId: input.userId,
+      userName: input.userName,
+      ...(input.userPhoto ? { userPhoto: input.userPhoto } : {}),
+      rating: input.rating,
+      comment: input.comment,
+      verifiedPurchase: input.verifiedPurchase,
+      createdAt,
+      updatedAt: nowIso,
+    };
+
+    if (existingIdx !== -1) allReviews[existingIdx] = record;
+    else allReviews.push(record);
+    await writeData(reviewsFile, allReviews);
+
+    const productReviews = allReviews
+      .filter((r) => r.productId === input.productId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const stats = computeReviewStats(productReviews);
+
+    const products = await readData(productsFile, []);
+    const pIdx = products.findIndex((p: any) => p.id === input.productId);
+    if (pIdx !== -1) {
+      products[pIdx] = {
+        ...products[pIdx],
+        rating: stats.averageRating,
+        reviewCount: stats.reviewCount,
+      };
+      await writeData(productsFile, products);
+    }
+
+    memoryCache.products = undefined;
+    memoryCache.productsFetchedAt = 0;
+    emitRealtime("products");
+
+    return { review: record, reviews: productReviews, ...stats };
+  },
+
+  async deleteProductReview(productId: string, reviewId: string) {
+    if (isFirebaseEnabled()) {
+      const { deleteProductReviewInFirestore } = await getAdapter();
+      const result = await deleteProductReviewInFirestore(productId, reviewId);
+      memoryCache.products = undefined;
+      memoryCache.productsFetchedAt = 0;
+      emitRealtime("products");
+      return result;
+    }
+
+    const allReviews: ProductReviewRecord[] = await readData(reviewsFile, []);
+    const nextReviews = allReviews.filter((r) => r.id !== reviewId);
+    await writeData(reviewsFile, nextReviews);
+
+    const productReviews = nextReviews
+      .filter((r) => r.productId === productId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const stats = computeReviewStats(productReviews);
+
+    const products = await readData(productsFile, []);
+    const pIdx = products.findIndex((p: any) => p.id === productId);
+    if (pIdx !== -1) {
+      products[pIdx] = {
+        ...products[pIdx],
+        rating: stats.averageRating,
+        reviewCount: stats.reviewCount,
+      };
+      await writeData(productsFile, products);
+    }
+
+    memoryCache.products = undefined;
+    memoryCache.productsFetchedAt = 0;
+    emitRealtime("products");
+
+    return { reviews: productReviews, ...stats };
   },
 
   clearMemoryCacheForTesting() {

@@ -1,104 +1,8 @@
-import { Text, Section, Link, Row, Column } from "@react-email/components";
+import { Text, Section, Row, Column } from "@react-email/components";
 import * as React from "react";
 import { BaseLayout } from "../components/Layout";
 import { PrimaryButton, SecondaryButton } from "../components/Button";
 import { getShopUrl } from "../utils";
-
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroEmoji: React.CSSProperties = {
-  fontSize: "48px",
-  margin: "0 0 8px",
-  textAlign: "center",
-};
-
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 14px",
-  letterSpacing: "-0.03em",
-  lineHeight: "1.2",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const infoBox: React.CSSProperties = {
-  backgroundColor: "#f5f3ff",
-  border: "1px solid #ddd6fe",
-  borderRadius: "20px",
-  padding: "24px",
-  marginBottom: "32px",
-};
-
-const detailsBox: React.CSSProperties = {
-  backgroundColor: "#f8f8f8",
-  borderRadius: "20px",
-  padding: "24px",
-  marginBottom: "16px",
-};
-
-const messageBox: React.CSSProperties = {
-  backgroundColor: "#f8f8f8",
-  borderRadius: "20px",
-  padding: "24px",
-  marginBottom: "32px",
-};
-
-const boxLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#aaaaaa",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 12px",
-};
-
-const boxText: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#5b21b6",
-  lineHeight: "22px",
-  margin: "0",
-  textAlign: "center",
-};
-
-const senderName: React.CSSProperties = {
-  fontSize: "16px",
-  fontWeight: "800",
-  color: "#111111",
-  margin: "0 0 4px",
-};
-
-const senderEmail: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#666666",
-  margin: "0",
-};
-
-const senderSubject: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#888888",
-  fontWeight: "600",
-  marginTop: "8px",
-};
-
-const messageText: React.CSSProperties = {
-  fontSize: "14px",
-  color: "#333333",
-  lineHeight: "24px",
-  margin: "0",
-  whiteSpace: "pre-wrap",
-};
-
-const ctaNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "16px 0 0",
-};
 
 /* ── Auto-Reply ─────────────────────────────────────────────────────── */
 interface ContactAutoReplyProps {
@@ -114,54 +18,35 @@ export function ContactAutoReply({
 }: ContactAutoReplyProps) {
   const shopUrl = propShop || getShopUrl();
 
-  // লোগো URL সরাসরি দেওয়া হয়েছে, তবে প্রপ হিসেবেও আসতে পারে
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
-
   return (
     <BaseLayout
-      previewText="We received your message — we'll be in touch soon! 📨"
-      accentColor="#7c3aed"
-      accentLabel="Message Received"
-      badgeEmoji="📩"
-      logoUrl={finalLogoUrl}
+      previewText="We received your message — Afra Tech Point Support"
+      accentColor="#111827"
+      accentLabel="Support"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroEmoji}>👋</Text>
-        <Text style={heroTitle}>We Got Your Message!</Text>
-        <Text style={heroSub}>
-          Hi <strong style={{ color: "#111111" }}>{name}</strong>, thank you
-          for reaching out to Afra Tech Point. Our support team has received
-          your inquiry and will get back to you within{" "}
-          <strong style={{ color: "#111111" }}>24–48 hours</strong>.
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={heading}>We received your message</Text>
+        <Text style={paragraph}>
+          Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{name}</strong>, thank you for contacting Afra Tech Point. Our support team has received your inquiry and typically responds within{" "}
+          <strong style={{ color: "#111827", fontWeight: "600" }}>24 hours</strong>.
         </Text>
       </Section>
 
-      <Section style={infoBox}>
-        <Text style={boxLabel}>💡 &nbsp;Quick Tip</Text>
-        <Text style={boxText}>
-          While you wait, feel free to browse our latest arrivals or check your
-          order history for updates.
+      <Section style={calloutBox}>
+        <Text style={boxLabel}>In the meantime</Text>
+        <Text style={calloutText}>
+          You can check existing orders in your account dashboard or browse our latest products.
         </Text>
-        <Row style={{ marginTop: "16px" }}>
-          <Column align="center" width="50%">
-            <SecondaryButton href={shopUrl} color="#7c3aed">
-              Browse Shop
-            </SecondaryButton>
+        <Row style={{ marginTop: "14px" }}>
+          <Column style={{ paddingRight: "8px" }}>
+            <SecondaryButton href={shopUrl}>Browse Store</SecondaryButton>
           </Column>
-          <Column align="center" width="50%">
-            <SecondaryButton href={`${shopUrl}/account`} color="#7c3aed">
-              My Account
-            </SecondaryButton>
+          <Column>
+            <SecondaryButton href={`${shopUrl}/account`}>My Account</SecondaryButton>
           </Column>
         </Row>
-      </Section>
-
-      <Section style={{ textAlign: "center" }}>
-        <PrimaryButton href={shopUrl} color="#7c3aed">
-          Visit Afra Tech Point →
-        </PrimaryButton>
-        <Text style={ctaNote}>Typical response time: Under 24 hours.</Text>
       </Section>
     </BaseLayout>
   );
@@ -185,9 +70,6 @@ export function ContactAdminNotification({
   logoUrl,
   shopUrl,
 }: ContactAdminProps) {
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
-
-  // মেইলটো লিংকে সাবজেক্ট এনকোড করা
   const mailtoSubject = subject
     ? encodeURIComponent(`Re: ${subject}`)
     : encodeURIComponent("Re: Your inquiry");
@@ -195,40 +77,125 @@ export function ContactAdminNotification({
 
   return (
     <BaseLayout
-      previewText={`📬 New Inquiry from ${name}`}
-      accentColor="#7c3aed"
-      accentLabel="New Customer Inquiry"
-      badgeEmoji="🔔"
-      logoUrl={finalLogoUrl}
+      previewText={`New contact inquiry from ${name}`}
+      accentColor="#111827"
+      accentLabel="Customer Inquiry"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroTitle}>New Inquiry Received</Text>
-        <Text style={heroSub}>
-          A customer has sent a message via the contact form.
+      <Section style={{ marginBottom: "20px" }}>
+        <Text style={heading}>New customer message</Text>
+        <Text style={paragraph}>
+          A visitor submitted an inquiry through the Afra Tech Point contact form.
         </Text>
       </Section>
 
-      {/* Sender Details */}
-      <Section style={detailsBox}>
-        <Text style={boxLabel}>👤 &nbsp;Sender</Text>
-        <Text style={senderName}>{name}</Text>
-        <Text style={senderEmail}>{email}</Text>
+      {/* Sender Info */}
+      <Section style={detailCard}>
+        <Text style={boxLabel}>Sender Details</Text>
+        <Text style={senderPrimary}>{name}</Text>
+        <Text style={senderSecondary}>{email}</Text>
         {subject && <Text style={senderSubject}>Subject: {subject}</Text>}
       </Section>
 
-      {/* Message */}
-      <Section style={messageBox}>
-        <Text style={boxLabel}>💬 &nbsp;Message</Text>
+      {/* Message Body */}
+      <Section style={messageCard}>
+        <Text style={boxLabel}>Message</Text>
         <Text style={messageText}>{message}</Text>
       </Section>
 
       {/* CTA */}
-      <Section style={{ textAlign: "center" }}>
-        <PrimaryButton href={mailtoLink} color="#7c3aed">
-          Reply to {name} →
+      <Section>
+        <PrimaryButton href={mailtoLink} color="#111827" fullWidth>
+          Reply to {name}
         </PrimaryButton>
       </Section>
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 10px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const calloutBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "18px 20px",
+};
+
+const boxLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 8px",
+};
+
+const calloutText: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  lineHeight: "20px",
+  margin: "0",
+};
+
+const detailCard: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "16px 20px",
+  marginBottom: "14px",
+};
+
+const senderPrimary: React.CSSProperties = {
+  fontSize: "14px",
+  fontWeight: "600",
+  color: "#111827",
+  margin: "0 0 2px",
+};
+
+const senderSecondary: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  margin: "0",
+};
+
+const senderSubject: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#111827",
+  fontWeight: "500",
+  margin: "8px 0 0",
+};
+
+const messageCard: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  border: "1px solid #e4e4e7",
+  borderLeft: "3px solid #111827",
+  borderRadius: "8px",
+  padding: "16px 20px",
+  marginBottom: "24px",
+};
+
+const messageText: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#1f2937",
+  lineHeight: "22px",
+  margin: "0",
+  whiteSpace: "pre-wrap" as const,
+};

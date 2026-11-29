@@ -23,6 +23,7 @@ import { useRealtime } from "@/lib/realtime-client";
 // Co-located components
 import ProductImages from "./components/ProductImages";
 import ProductInfo from "./components/ProductInfo";
+import ProductReviews from "./components/ProductReviews";
 import RelatedProducts from "./components/RelatedProducts";
 
 // Shared types
@@ -41,6 +42,25 @@ export default function ProductDetailClient({ initialProduct }: { initialProduct
   const [activeTab, setActiveTab] = useState<"description" | "specifications" | "shipping" | "reviews">("description");
   const [selectedVariant, setSelectedVariant] = useState<Variant | null>(null);
   const [activeImage, setActiveImage] = useState<string | null>(null);
+  const detailsSectionRef = React.useRef<HTMLElement | null>(null);
+
+  const handleRatingSummaryChange = React.useCallback(
+    (summary: { rating: number; reviewCount: number }) => {
+      setProduct((prev) =>
+        prev
+          ? { ...prev, rating: summary.rating, reviewCount: summary.reviewCount }
+          : prev
+      );
+    },
+    []
+  );
+
+  const jumpToReviews = React.useCallback(() => {
+    setActiveTab("reviews");
+    setTimeout(() => {
+      detailsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  }, []);
 
   // ── Derived: all unique images (main + gallery + variants) ────
   const allImages = useMemo(() => {
@@ -164,11 +184,12 @@ export default function ProductDetailClient({ initialProduct }: { initialProduct
               displaySalePrice={displaySalePrice}
               displayImage={displayImage}
               currencySymbol={currencySymbol}
+              onReviewsClick={jumpToReviews}
             />
           </div>
 
           {/* ── Detailed Info Tabs ──────────────────────────────── */}
-          <section className="mt-16 md:mt-32">
+          <section ref={detailsSectionRef} className="mt-16 md:mt-32 scroll-mt-24">
             {/* Tab nav */}
             <div className="flex items-center gap-8 md:gap-16 border-b border-gray-100 mb-10 md:mb-16 overflow-x-auto pb-4 md:pb-6">
               {(["description", "specifications", "shipping", "reviews"] as const).map(tab => (
@@ -176,11 +197,13 @@ export default function ProductDetailClient({ initialProduct }: { initialProduct
                   key={tab}
                   onClick={() => setActiveTab(tab)}
                   className={cn(
-                    "text-[10px] md:text-xs font-black uppercase tracking-[0.3em] transition-all relative whitespace-nowrap",
+                    "text-[10px] md:text-xs font-black uppercase tracking-[0.3em] transition-all relative whitespace-nowrap cursor-pointer",
                     activeTab === tab ? "text-black" : "text-gray-300 hover:text-black"
                   )}
                 >
-                  {tab}
+                  {tab === "reviews" && Number(product.reviewCount) > 0
+                    ? `reviews (${product.reviewCount})`
+                    : tab}
                   {activeTab === tab && (
                     <motion.div
                       layoutId="activeTab"
@@ -233,8 +256,40 @@ export default function ProductDetailClient({ initialProduct }: { initialProduct
                     </div>
                   )}
 
-                  {(activeTab === "shipping" || activeTab === "reviews") && (
-                    <p className="text-gray-500 italic text-sm">Coming soon…</p>
+                  {activeTab === "shipping" && (
+                    <div className="space-y-3 text-sm text-gray-600 leading-relaxed">
+                      {product.productKind === "virtual" ? (
+                        <div className="p-5 rounded-2xl bg-gray-50 border border-gray-100 space-y-2">
+                          <p className="font-bold text-gray-900">Instant Digital Delivery</p>
+                          <p className="text-xs sm:text-sm text-gray-600">
+                            No physical shipping required. Once your payment is verified, your digital delivery details will appear directly inside your{" "}
+                            <Link href="/account?tab=orders" className="font-semibold text-black underline">
+                              My Orders
+                            </Link>{" "}
+                            page.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="p-5 rounded-2xl bg-gray-50 border border-gray-100 space-y-2">
+                          <p className="font-bold text-gray-900">Nationwide Home Delivery</p>
+                          <p className="text-xs sm:text-sm text-gray-600">
+                            Fast courier delivery across Bangladesh (typically 24–72 hours).
+                            {Number((settings as any)?.deliveryCharge) > 0
+                              ? ` Standard delivery charge: ${currencySymbol}${Number((settings as any).deliveryCharge).toFixed(0)}.`
+                              : " Free delivery available."}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === "reviews" && (
+                    <ProductReviews
+                      productId={product.id}
+                      initialRating={product.rating}
+                      initialReviewCount={product.reviewCount}
+                      onSummaryChange={handleRatingSummaryChange}
+                    />
                   )}
                 </motion.div>
               </AnimatePresence>

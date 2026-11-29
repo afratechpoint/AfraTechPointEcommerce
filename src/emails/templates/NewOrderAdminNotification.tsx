@@ -5,91 +5,6 @@ import { OrderSummary } from "../components/OrderSummary";
 import { PrimaryButton } from "../components/Button";
 import { getShopUrl } from "../utils";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 14px",
-  letterSpacing: "-0.03em",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const statsBox: React.CSSProperties = {
-  backgroundColor: "#fef2f2",
-  border: "1.5px solid #fecaca",
-  borderRadius: "16px",
-  padding: "20px 0",
-  marginBottom: "20px",
-};
-
-const statsLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "700",
-  color: "#991b1b",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 4px",
-};
-
-const statsValue: React.CSSProperties = {
-  fontSize: "18px",
-  fontWeight: "900",
-  color: "#b91c1c",
-  margin: "0",
-};
-
-const statsId: React.CSSProperties = {
-  fontSize: "16px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0",
-  fontFamily: "monospace",
-};
-
-const detailsBox: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "16px",
-  padding: "20px 24px",
-  marginBottom: "16px",
-};
-
-const boxLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#aaaaaa",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 12px",
-};
-
-const customerNameStyle: React.CSSProperties = {
-  fontSize: "16px",
-  fontWeight: "800",
-  color: "#111111",
-  margin: "0 0 4px",
-};
-
-const customerEmailStyle: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#666666",
-  margin: "0",
-};
-
-const shippingAddressStyle: React.CSSProperties = {
-  fontSize: "13px",
-  color: "#333333",
-  margin: "0",
-  lineHeight: "22px",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface NewOrderAdminProps {
   orderId: string;
   customerName: string;
@@ -120,64 +35,70 @@ export default function NewOrderAdminNotification({
   const finalShopUrl = shopUrl || getShopUrl();
   const adminUrl = `${finalShopUrl}/admin/orders/${orderId}`;
   const shortId = orderId.slice(0, 8).toUpperCase();
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
+
+  const shipName = String(shippingAddress?.fullName || "").trim();
+  const shipAddr = String(shippingAddress?.address || "").trim();
+  const shipCity = [shippingAddress?.city, shippingAddress?.postalCode]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean)
+    .join(", ");
+  const shipPhone = String(shippingAddress?.phone || "").trim();
+  const hasPhysicalShipping = Boolean(shipAddr || shipCity || shipPhone);
 
   return (
     <BaseLayout
-      previewText={`🚨 New Order #${shortId} — Action Required!`}
-      accentColor="#dc2626"
-      accentLabel="Admin Alert — New Sale"
-      badgeEmoji="🚨"
-      logoUrl={finalLogoUrl}
-      shopUrl={shopUrl}
+      previewText={`New order #${shortId} — ৳${Number(total || 0).toFixed(2)} from ${customerName}`}
+      accentColor="#111827"
+      accentLabel="New Order"
+      logoUrl={logoUrl}
+      shopUrl={finalShopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={heroTitle}>New Order Received! 💰</Text>
-        <Text style={heroSub}>
-          A new purchase has been placed. Review and fulfill as soon as possible.
+      {/* Header */}
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={statusPill}>Action Required</Text>
+        <Text style={heading}>New order received</Text>
+        <Text style={subheading}>
+          A new order has been placed on Afra Tech Point. Review the details below to begin fulfillment.
         </Text>
       </Section>
 
-      {/* Order Stats */}
-      <Section style={statsBox}>
+      {/* Clean Key Metrics Strip */}
+      <Section style={metaBox}>
         <Row>
-          <Column
-            style={{ width: "50%", textAlign: "center", borderRight: "1px solid #e5e5e5" }}
-          >
-            <Text style={statsLabel}>Sale Amount</Text>
-            <Text style={statsValue}>৳{Number(total).toFixed(2)}</Text>
+          <Column style={{ width: "50%", paddingRight: "12px", borderRight: "1px solid #e4e4e7" }}>
+            <Text style={metaLabel}>Order ID</Text>
+            <Text style={metaValueMono}>#{shortId}</Text>
           </Column>
-          <Column style={{ width: "50%", textAlign: "center" }}>
-            <Text style={statsLabel}>Order ID</Text>
-            <Text style={statsId}>#{shortId}</Text>
+          <Column style={{ width: "50%", paddingLeft: "16px" }}>
+            <Text style={metaLabel}>Order Total</Text>
+            <Text style={metaValue}>৳{Number(total || 0).toFixed(2)}</Text>
           </Column>
         </Row>
       </Section>
 
-      {/* Customer Info */}
-      <Section style={detailsBox}>
-        <Text style={boxLabel}>👤 &nbsp;Customer</Text>
-        <Text style={customerNameStyle}>{customerName}</Text>
-        {customerEmail && <Text style={customerEmailStyle}>{customerEmail}</Text>}
+      {/* Customer & Delivery Grid */}
+      <Section style={infoCard}>
+        <Row>
+          <Column style={{ width: "50%", verticalAlign: "top", paddingRight: "12px" }}>
+            <Text style={sectionLabel}>Customer</Text>
+            <Text style={infoPrimary}>{customerName || "Customer"}</Text>
+            {customerEmail && <Text style={infoSecondary}>{customerEmail}</Text>}
+          </Column>
+          <Column style={{ width: "50%", verticalAlign: "top", paddingLeft: "12px" }}>
+            <Text style={sectionLabel}>Delivery</Text>
+            {hasPhysicalShipping ? (
+              <>
+                {shipName && <Text style={infoPrimary}>{shipName}</Text>}
+                {shipAddr && <Text style={infoSecondary}>{shipAddr}</Text>}
+                {shipCity && <Text style={infoSecondary}>{shipCity}</Text>}
+                {shipPhone && <Text style={infoSecondary}>Phone: {shipPhone}</Text>}
+              </>
+            ) : (
+              <Text style={infoSecondary}>Digital / Virtual fulfillment</Text>
+            )}
+          </Column>
+        </Row>
       </Section>
-
-      {/* Shipping */}
-      {shippingAddress && (
-        <Section style={detailsBox}>
-          <Text style={boxLabel}>📍 &nbsp;Ship To</Text>
-          <Text style={shippingAddressStyle}>
-            <strong>{shippingAddress.fullName}</strong>
-            <br />
-            {shippingAddress.address}
-            <br />
-            {shippingAddress.city}
-            {shippingAddress.postalCode ? `, ${shippingAddress.postalCode}` : ""}
-            <br />
-            📞 {shippingAddress.phone}
-          </Text>
-        </Section>
-      )}
 
       {/* Order Summary */}
       <OrderSummary
@@ -189,11 +110,105 @@ export default function NewOrderAdminNotification({
       />
 
       {/* CTA */}
-      <Section style={{ textAlign: "center" }}>
-        <PrimaryButton href={adminUrl} color="#dc2626">
-          Review in Admin Panel →
+      <Section>
+        <PrimaryButton href={adminUrl} color="#111827" fullWidth>
+          View Order in Admin Panel
         </PrimaryButton>
       </Section>
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const statusPill: React.CSSProperties = {
+  display: "inline-block",
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#991b1b",
+  backgroundColor: "#fef2f2",
+  border: "1px solid #fecaca",
+  borderRadius: "6px",
+  padding: "3px 10px",
+  margin: "0 0 12px",
+};
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 8px",
+};
+
+const subheading: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const metaBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "16px 20px",
+  marginBottom: "16px",
+};
+
+const metaLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 4px",
+};
+
+const metaValue: React.CSSProperties = {
+  fontSize: "18px",
+  fontWeight: "700",
+  color: "#111827",
+  margin: "0",
+};
+
+const metaValueMono: React.CSSProperties = {
+  fontSize: "16px",
+  fontWeight: "700",
+  color: "#111827",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  margin: "0",
+};
+
+const infoCard: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "16px 20px",
+  marginBottom: "20px",
+};
+
+const sectionLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 8px",
+};
+
+const infoPrimary: React.CSSProperties = {
+  fontSize: "14px",
+  fontWeight: "600",
+  color: "#111827",
+  margin: "0 0 2px",
+  lineHeight: "20px",
+};
+
+const infoSecondary: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  margin: "0",
+  lineHeight: "20px",
+};

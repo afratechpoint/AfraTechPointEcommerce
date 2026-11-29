@@ -4,88 +4,6 @@ import { BaseLayout } from "../components/Layout";
 import { PrimaryButton } from "../components/Button";
 import { getShopUrl } from "../utils";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroTitle: React.CSSProperties = {
-  fontSize: "32px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 12px",
-  letterSpacing: "-0.03em",
-};
-
-const heroSub: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0 0 12px",
-};
-
-const orderIdBadge: React.CSSProperties = {
-  display: "inline-block",
-  fontSize: "12px",
-  color: "#888888",
-  backgroundColor: "#f7f7f7",
-  borderRadius: "8px",
-  padding: "4px 12px",
-  margin: "4px auto 0",
-};
-
-const trackingBox: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "16px",
-  padding: "20px 24px",
-  marginBottom: "20px",
-};
-
-const stepsBox: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "16px",
-  padding: "20px 24px",
-  marginBottom: "28px",
-};
-
-const boxLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#aaaaaa",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.2em",
-  margin: "0 0 14px",
-};
-
-const trackingCode: React.CSSProperties = {
-  fontSize: "22px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 6px",
-  fontFamily: "monospace",
-  letterSpacing: "0.1em",
-};
-
-const trackingNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#888888",
-  margin: "0",
-};
-
-const stepBadge: React.CSSProperties = {
-  width: "24px",
-  height: "24px",
-  borderRadius: "50%",
-  fontSize: "11px",
-  fontWeight: "800",
-  textAlign: "center" as const,
-  lineHeight: "24px",
-  margin: "0",
-  display: "inline-block",
-};
-
-const stepLabel: React.CSSProperties = {
-  fontSize: "13px",
-  margin: "0",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface OrderStatusUpdateProps {
   orderId: string;
   customerName?: string;
@@ -96,34 +14,40 @@ interface OrderStatusUpdateProps {
 }
 
 type StatusConfig = {
-  color: string;
-  emoji: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
+  dotColor: string;
   label: string;
+  heading: string;
   message: string;
   steps: { label: string; done: (s: string) => boolean }[];
 };
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
   processing: {
-    color: "#f59e0b",
-    emoji: "⚙️",
+    pillBg: "#fffbeb",
+    pillBorder: "#fde68a",
+    pillText: "#92400e",
+    dotColor: "#111827",
     label: "Processing",
-    message: "We're carefully preparing your order. Our team is on it!",
+    heading: "Your order is being prepared",
+    message: "Our team is packing your items and getting everything ready for dispatch.",
     steps: [
       { label: "Order Placed", done: () => true },
-      {
-        label: "Processing",
-        done: (s) => ["processing", "shipped", "delivered"].includes(s),
-      },
+      { label: "Processing", done: (s) => ["processing", "shipped", "delivered"].includes(s) },
       { label: "Shipped", done: (s) => ["shipped", "delivered"].includes(s) },
       { label: "Delivered", done: (s) => s === "delivered" },
     ],
   },
   shipped: {
-    color: "#3b82f6",
-    emoji: "🚚",
+    pillBg: "#eff6ff",
+    pillBorder: "#bfdbfe",
+    pillText: "#1d4ed8",
+    dotColor: "#111827",
     label: "Shipped",
-    message: "Your order is on its way! Estimated delivery is soon.",
+    heading: "Your order is on its way",
+    message: "Your package has been handed over to our delivery partner.",
     steps: [
       { label: "Order Placed", done: () => true },
       { label: "Processing", done: () => true },
@@ -132,10 +56,13 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     ],
   },
   delivered: {
-    color: "#16a34a",
-    emoji: "✅",
+    pillBg: "#ecfdf5",
+    pillBorder: "#a7f3d0",
+    pillText: "#065f46",
+    dotColor: "#065f46",
     label: "Delivered",
-    message: "Your order has been delivered. We hope you love it!",
+    heading: "Your order has been delivered",
+    message: "Your order has arrived. Thank you for shopping with Afra Tech Point.",
     steps: [
       { label: "Order Placed", done: () => true },
       { label: "Processing", done: () => true },
@@ -144,28 +71,37 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     ],
   },
   cancelled: {
-    color: "#ef4444",
-    emoji: "❌",
+    pillBg: "#fef2f2",
+    pillBorder: "#fecaca",
+    pillText: "#991b1b",
+    dotColor: "#991b1b",
     label: "Cancelled",
+    heading: "Your order has been cancelled",
     message:
-      "Your order has been cancelled. If this was a mistake, please contact us.",
+      "This order has been cancelled. If you have any questions or believe this was a mistake, please contact our support team.",
     steps: [],
   },
   refunded: {
-    color: "#8b5cf6",
-    emoji: "💸",
+    pillBg: "#f5f3ff",
+    pillBorder: "#ddd6fe",
+    pillText: "#5b21b6",
+    dotColor: "#5b21b6",
     label: "Refunded",
+    heading: "Your refund has been processed",
     message:
-      "Your refund has been processed. It may take 3–5 business days to appear.",
+      "Your refund has been issued. Please allow 3–5 business days for it to reflect in your payment account.",
     steps: [],
   },
 };
 
 const DEFAULT_CONFIG: StatusConfig = {
-  color: "#111111",
-  emoji: "📋",
+  pillBg: "#f4f4f5",
+  pillBorder: "#e4e4e7",
+  pillText: "#3f3f46",
+  dotColor: "#111827",
   label: "Updated",
-  message: "Your order status has been updated.",
+  heading: "Order status updated",
+  message: "There is a new update on your Afra Tech Point order.",
   steps: [],
 };
 
@@ -180,61 +116,71 @@ export default function OrderStatusUpdate({
   const shopUrl = propShop || getShopUrl();
   const orderUrl = `${shopUrl}/account?tab=orders`;
   const shortId = orderId.slice(0, 8).toUpperCase();
-  const s = status.toLowerCase();
+  const s = String(status || "").toLowerCase();
   const cfg = STATUS_CONFIG[s] || DEFAULT_CONFIG;
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
 
   return (
     <BaseLayout
-      previewText={`${cfg.emoji} Order #${shortId} is now ${cfg.label}`}
-      accentColor={cfg.color}
-      accentLabel={`Order Status: ${cfg.label}`}
-      badgeEmoji={cfg.emoji}
-      logoUrl={finalLogoUrl}
+      previewText={`Order #${shortId} is now ${cfg.label} — Afra Tech Point`}
+      accentColor="#111827"
+      accentLabel={`Order #${shortId}`}
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "32px" }}>
-        <Text style={{ fontSize: "52px", margin: "0 0 8px" }}>{cfg.emoji}</Text>
-        <Text style={heroTitle}>{cfg.label}!</Text>
-        <Text style={heroSub}>
-          {customerName && (
-            <>
-              <strong style={{ color: "#111111" }}>{customerName}</strong>,{" "}
-            </>
-          )}
-          {cfg.message}
+      {/* Header */}
+      <Section style={{ marginBottom: "24px" }}>
+        <Text
+          style={{
+            display: "inline-block",
+            fontSize: "11px",
+            fontWeight: "600",
+            color: cfg.pillText,
+            backgroundColor: cfg.pillBg,
+            border: `1px solid ${cfg.pillBorder}`,
+            borderRadius: "6px",
+            padding: "3px 10px",
+            margin: "0 0 12px",
+          }}
+        >
+          {cfg.label}
         </Text>
-        <Text style={orderIdBadge}>
-          Order <span style={{ fontFamily: "monospace", fontWeight: "900" }}>#{shortId}</span>
+        <Text style={heading}>{cfg.heading}</Text>
+        <Text style={paragraph}>
+          {customerName ? (
+            <>
+              Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{customerName}</strong>,{" "}
+            </>
+          ) : null}
+          {cfg.message}
         </Text>
       </Section>
 
-      {/* Tracking Number */}
+      {/* Tracking Box */}
       {trackingInfo && (
-        <Section style={trackingBox}>
-          <Text style={boxLabel}>🔍 &nbsp;Tracking Number</Text>
+        <Section style={cardBox}>
+          <Text style={boxLabel}>Tracking Number</Text>
           <Text style={trackingCode}>{trackingInfo}</Text>
           <Text style={trackingNote}>
-            Use this number to track your package with the courier.
+            Reference this tracking number with the courier for live delivery updates.
           </Text>
         </Section>
       )}
 
-      {/* Progress Steps */}
+      {/* Clean Progress Timeline */}
       {cfg.steps.length > 0 && (
-        <Section style={stepsBox}>
-          <Text style={boxLabel}>📋 &nbsp;Order Progress</Text>
+        <Section style={cardBox}>
+          <Text style={boxLabel}>Order Progress</Text>
           {cfg.steps.map((step, i) => {
             const done = step.done(s);
             return (
-              <Row key={i} style={{ marginBottom: i < cfg.steps.length - 1 ? "12px" : "0" }}>
-                <Column style={{ width: "32px", verticalAlign: "middle" }}>
+              <Row key={step.label} style={{ marginBottom: i < cfg.steps.length - 1 ? "10px" : "0" }}>
+                <Column style={{ width: "28px", verticalAlign: "middle" }}>
                   <Text
                     style={{
-                      ...stepBadge,
-                      backgroundColor: done ? cfg.color : "#eeeeee",
-                      color: done ? "#ffffff" : "#bbbbbb",
+                      ...stepCircle,
+                      backgroundColor: done ? cfg.dotColor : "#f4f4f5",
+                      color: done ? "#ffffff" : "#a1a1aa",
+                      border: done ? `1px solid ${cfg.dotColor}` : "1px solid #e4e4e7",
                     }}
                   >
                     {done ? "✓" : String(i + 1)}
@@ -244,8 +190,8 @@ export default function OrderStatusUpdate({
                   <Text
                     style={{
                       ...stepLabel,
-                      color: done ? "#111111" : "#cccccc",
-                      fontWeight: done ? "800" : "500",
+                      color: done ? "#111827" : "#a1a1aa",
+                      fontWeight: done ? "600" : "400",
                     }}
                   >
                     {step.label}
@@ -258,11 +204,80 @@ export default function OrderStatusUpdate({
       )}
 
       {/* CTA */}
-      <Section style={{ textAlign: "center", marginTop: "8px" }}>
-        <PrimaryButton href={orderUrl} color={cfg.color}>
-          View Order Details →
+      <Section>
+        <PrimaryButton href={orderUrl} color="#111827" fullWidth>
+          View Order Details
         </PrimaryButton>
       </Section>
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 10px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const cardBox: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "18px 20px",
+  marginBottom: "20px",
+};
+
+const boxLabel: React.CSSProperties = {
+  fontSize: "11px",
+  fontWeight: "600",
+  color: "#71717a",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+  margin: "0 0 12px",
+};
+
+const trackingCode: React.CSSProperties = {
+  fontSize: "18px",
+  fontWeight: "700",
+  color: "#111827",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  letterSpacing: "0.04em",
+  margin: "0 0 6px",
+};
+
+const trackingNote: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  margin: "0",
+  lineHeight: "18px",
+};
+
+const stepCircle: React.CSSProperties = {
+  width: "20px",
+  height: "20px",
+  borderRadius: "50%",
+  fontSize: "10px",
+  fontWeight: "700",
+  textAlign: "center" as const,
+  lineHeight: "20px",
+  margin: "0",
+  display: "inline-block",
+};
+
+const stepLabel: React.CSSProperties = {
+  fontSize: "13px",
+  margin: "0",
+  lineHeight: "20px",
+};

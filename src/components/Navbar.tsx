@@ -28,7 +28,8 @@ export default function Navbar({
   const { items, removeItem } = useCart();
   const isAuthPage = ['/login', '/register', '/reset-password', '/verify-email'].includes(pathname);
   const settings  = useSettings();
-  const { user, loading, isAdmin, logout, displayName, photoURL } = useAuth();
+  const { user, loading, isAdmin, isShopManager, isOrderManager, logout, displayName, photoURL } = useAuth();
+  const hasAdminAccess = isAdmin || isShopManager || isOrderManager;
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -273,7 +274,7 @@ export default function Navbar({
                       <User size={14} /> My Account
                     </Link>
 
-                    {isAdmin && (
+                    {hasAdminAccess && (
                       <Link
                         href="/admin"
                         onClick={() => setDropdownOpen(false)}

@@ -27,26 +27,78 @@ export async function getUsers(token: string) {
   }
 
   const listResult = await adminAuth.listUsers(1000);
-  const snapshot = await adminDb.collection("users").get();
+  const [snapshot, ordersSnap] = await Promise.all([
+    adminDb.collection("users").get(),
+    adminDb.collection("orders").get().catch(() => null),
+  ]);
   const firestoreMap: Record<string, any> = {};
   snapshot.forEach((doc: any) => {
     firestoreMap[doc.id] = doc.data();
   });
 
+  // Build lightweight per-user order stats (total orders, total spent, cancelled, returned/refunded)
+  const statsByUid: Record<
+    string,
+    { orderCount: number; totalSpent: number; cancelledCount: number; returnedCount: number }
+  > = {};
+  const statsByEmail: Record<
+    string,
+    { orderCount: number; totalSpent: number; cancelledCount: number; returnedCount: number }
+  > = {};
+
+  if (ordersSnap) {
+    ordersSnap.forEach((doc: any) => {
+      const o = doc.data() || {};
+      const amount = Number(o.totalAmount ?? o.total ?? 0);
+      const pay = String(o.paymentStatus || "pending").toLowerCase();
+      const ord = String(o.orderStatus || o.status || "pending").toLowerCase();
+      const courier = String(o.courierStatus || "").toLowerCase();
+      const isRet = pay === "refunded" || courier.includes("return") || courier === "partial_delivered";
+      const isCan = !isRet && (ord === "cancelled" || pay === "cancelled" || pay === "failed");
+
+      const bump = (bucket: Record<string, any>, key: string) => {
+        if (!key) return;
+        if (!bucket[key]) {
+          bucket[key] = { orderCount: 0, totalSpent: 0, cancelledCount: 0, returnedCount: 0 };
+        }
+        bucket[key].orderCount += 1;
+        if (isRet) bucket[key].returnedCount += 1;
+        else if (isCan) bucket[key].cancelledCount += 1;
+        else bucket[key].totalSpent += amount;
+      };
+
+      if (o.userId) bump(statsByUid, String(o.userId));
+      else if (o.userEmail) bump(statsByEmail, String(o.userEmail).trim().toLowerCase());
+    });
+  }
+
   return listResult.users
     .map((authUser: any) => {
       const fs = firestoreMap[authUser.uid] || {};
       const email = authUser.email || fs.email || "";
+      const emailLower = email.trim().toLowerCase();
       const effectiveRole = isConfiguredAdminEmail(email)
         ? "admin"
         : authUser.customClaims?.role || fs.role || "customer";
+
+      const sUid = statsByUid[authUser.uid];
+      const sMail = emailLower ? statsByEmail[emailLower] : undefined;
+      const orderCount = (sUid?.orderCount || 0) + (sMail?.orderCount || 0);
+      const totalSpent = (sUid?.totalSpent || 0) + (sMail?.totalSpent || 0);
+      const cancelledCount = (sUid?.cancelledCount || 0) + (sMail?.cancelledCount || 0);
+      const returnedCount = (sUid?.returnedCount || 0) + (sMail?.returnedCount || 0);
 
       return {
         uid: authUser.uid,
         email,
         displayName: authUser.displayName || fs.displayName || "",
+        phone: fs.phone || "",
         role: effectiveRole,
         createdAt: authUser.metadata.creationTime || new Date().toISOString(),
+        orderCount,
+        totalSpent,
+        cancelledCount,
+        returnedCount,
       };
     })
     .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());

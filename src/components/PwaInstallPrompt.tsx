@@ -2,18 +2,34 @@
 
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, Smartphone, X, Share, PlusSquare, MoreVertical, Monitor, CheckCircle2 } from "lucide-react";
+import {
+  Download,
+  Smartphone,
+  X,
+  Share,
+  PlusSquare,
+  MoreVertical,
+  Monitor,
+  CheckCircle2,
+} from "lucide-react";
 import { usePwaInstall, type PwaAppKind } from "@/hooks/usePwaInstall";
 import { cn } from "@/lib/utils";
 
 interface PwaInstallModalProps {
   open: boolean;
   onClose: () => void;
+  onAlreadyInstalled: () => void;
   app: PwaAppKind;
   platform: { isIOS: boolean; isAndroid: boolean; isDesktop: boolean };
 }
 
-function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalProps) {
+function PwaManualGuideModal({
+  open,
+  onClose,
+  onAlreadyInstalled,
+  app,
+  platform,
+}: PwaInstallModalProps) {
   const isAdmin = app === "admin";
   const appName = isAdmin ? "Afra Tech Admin" : "Afra Tech Point";
   const iconSrc = isAdmin ? "/icons/admin-icon-192.png" : "/icons/shop-icon-192.png";
@@ -21,21 +37,22 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[220] flex items-end sm:items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-[600] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
+            className="absolute inset-0 bg-black/55 backdrop-blur-xs"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.97 }}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.97 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ duration: 0.2 }}
             className={cn(
-              "relative w-full max-w-md rounded-3xl shadow-2xl border overflow-hidden",
+              "relative w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-3xl shadow-2xl border",
               isAdmin
                 ? "bg-[#111318] border-white/10 text-white"
                 : "bg-white border-gray-200 text-gray-900"
@@ -53,9 +70,7 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
                     )}
                   />
                   <div>
-                    <h3 className="text-base font-bold leading-tight">
-                      Install {appName}
-                    </h3>
+                    <h3 className="text-base font-bold leading-tight">Install {appName}</h3>
                     <p
                       className={cn(
                         "text-xs mt-0.5",
@@ -122,8 +137,8 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
                       3
                     </span>
                     <p>
-                      Tap <strong>Add</strong> at the top right —{" "}
-                      <strong>{appName}</strong> will appear on your home screen!
+                      Tap <strong>Add</strong> at the top right — <strong>{appName}</strong> will
+                      appear on your home screen!
                     </p>
                   </div>
                 </div>
@@ -156,8 +171,7 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
                       2
                     </span>
                     <p>
-                      Tap <strong>Install app</strong> or{" "}
-                      <strong>Add to Home screen</strong>.
+                      Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
                     </p>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -165,8 +179,8 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
                       3
                     </span>
                     <p>
-                      Tap <strong>Install</strong> to add <strong>{appName}</strong> to
-                      your phone like a native app.
+                      Tap <strong>Install</strong> to add <strong>{appName}</strong> to your phone
+                      like a native app.
                     </p>
                   </div>
                 </div>
@@ -197,8 +211,7 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
                     </span>
                     <p>
                       Or open browser menu (<strong>⋮</strong>) →{" "}
-                      <strong>Cast, save, and share</strong> →{" "}
-                      <strong>Install {appName}</strong>.
+                      <strong>Cast, save, and share</strong> → <strong>Install {appName}</strong>.
                     </p>
                   </div>
                 </div>
@@ -207,22 +220,36 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
               {isAdmin && (
                 <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
                   <CheckCircle2 size={13} className="text-[#ccff00] shrink-0" />
-                  This installs as a separate <strong>Afra Tech Admin</strong> app with its own icon.
+                  Installs as a separate <strong>Afra Tech Admin</strong> app with its own icon.
                 </p>
               )}
 
-              <button
-                type="button"
-                onClick={onClose}
-                className={cn(
-                  "w-full h-10 rounded-xl text-xs font-bold transition-colors cursor-pointer",
-                  isAdmin
-                    ? "bg-[#ccff00] text-black hover:bg-[#d9ff33]"
-                    : "bg-black text-white hover:bg-gray-800"
-                )}
-              >
-                Got it
-              </button>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onAlreadyInstalled}
+                  className={cn(
+                    "flex-1 h-10 rounded-xl text-xs font-semibold border transition-colors cursor-pointer",
+                    isAdmin
+                      ? "border-white/15 text-gray-300 hover:bg-white/10"
+                      : "border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  )}
+                >
+                  Already Installed
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={cn(
+                    "flex-1 h-10 rounded-xl text-xs font-bold transition-colors cursor-pointer",
+                    isAdmin
+                      ? "bg-[#ccff00] text-black hover:bg-[#d9ff33]"
+                      : "bg-black text-white hover:bg-gray-800"
+                  )}
+                >
+                  Got it
+                </button>
+              </div>
             </div>
           </motion.div>
         </div>
@@ -232,22 +259,23 @@ function PwaManualGuideModal({ open, onClose, app, platform }: PwaInstallModalPr
 }
 
 /**
- * Floating "Install on your device" prompt shown automatically to visitors / admins
- * when they are browsing in a regular browser tab (hidden automatically once installed).
+ * Floating "Install on your device" prompt shown ONLY when the app is actually installable
+ * and NOT already installed on the user's device.
  */
 export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
   const {
-    isStandalone,
+    isInstallableNow,
     bannerVisible,
     showManualGuide,
     setShowManualGuide,
     installing,
     platform,
     dismissBanner,
+    markAsInstalled,
     triggerInstall,
   } = usePwaInstall(app);
 
-  if (isStandalone) return null;
+  if (!isInstallableNow) return null;
 
   const isAdmin = app === "admin";
   const iconSrc = isAdmin ? "/icons/admin-icon-192.png" : "/icons/shop-icon-192.png";
@@ -257,21 +285,21 @@ export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
       <AnimatePresence>
         {bannerVisible && (
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.96 }}
-            transition={{ duration: 0.25 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ duration: 0.22 }}
             className={cn(
-              "fixed z-[160] left-3 right-3 sm:left-auto sm:right-5 sm:w-[360px]",
-              isAdmin ? "bottom-4" : "bottom-[76px] md:bottom-5"
+              "fixed z-[450] left-3 right-3 sm:left-auto sm:right-5 sm:w-[360px]",
+              isAdmin ? "bottom-4" : "bottom-[82px] md:bottom-5"
             )}
           >
             <div
               className={cn(
-                "rounded-2xl p-3.5 shadow-2xl border backdrop-blur-md flex items-center gap-3",
+                "rounded-2xl p-3.5 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] border backdrop-blur-md flex items-center gap-3",
                 isAdmin
                   ? "bg-[#111318]/95 border-white/15 text-white"
-                  : "bg-white/95 border-gray-200/90 text-gray-900"
+                  : "bg-white/95 border-gray-200 text-gray-900"
               )}
             >
               <img
@@ -301,8 +329,8 @@ export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
                   )}
                 >
                   {isAdmin
-                    ? "Get Afra Tech Admin as a standalone app on your phone or PC."
-                    : "Install Afra Tech Point on your phone, tablet, or PC for a faster app experience."}
+                    ? "Install Afra Tech Admin as a standalone app on your phone or PC."
+                    : "Install Afra Tech Point for a faster, native app experience."}
                 </p>
               </div>
 
@@ -343,6 +371,7 @@ export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
       <PwaManualGuideModal
         open={showManualGuide}
         onClose={() => setShowManualGuide(false)}
+        onAlreadyInstalled={markAsInstalled}
         app={app}
         platform={platform}
       />
@@ -351,7 +380,7 @@ export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
 }
 
 /**
- * Compact header/sidebar button so users or admins can trigger installation anytime.
+ * Compact header/sidebar button shown ONLY when this PWA is installable and not already installed.
  */
 export function PwaInstallButton({
   app,
@@ -362,10 +391,17 @@ export function PwaInstallButton({
   variant?: "pill" | "icon" | "sidebar";
   className?: string;
 }) {
-  const { isStandalone, installing, showManualGuide, setShowManualGuide, platform, triggerInstall } =
-    usePwaInstall(app);
+  const {
+    isInstallableNow,
+    installing,
+    showManualGuide,
+    setShowManualGuide,
+    platform,
+    markAsInstalled,
+    triggerInstall,
+  } = usePwaInstall(app);
 
-  if (isStandalone) return null;
+  if (!isInstallableNow) return null;
 
   const isAdmin = app === "admin";
 
@@ -425,6 +461,7 @@ export function PwaInstallButton({
       <PwaManualGuideModal
         open={showManualGuide}
         onClose={() => setShowManualGuide(false)}
+        onAlreadyInstalled={markAsInstalled}
         app={app}
         platform={platform}
       />

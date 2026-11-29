@@ -14,6 +14,7 @@ import {
   CheckCheck,
   Trash2,
   RefreshCw,
+  LayoutDashboard,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -131,7 +132,17 @@ function getPaymentStatusMeta(rawPayStatus: string) {
 }
 
 function AccountContent() {
-  const { user, loading, logout, displayName: contextName, photoURL: contextPhoto } = useAuth();
+  const {
+    user,
+    loading,
+    logout,
+    isAdmin,
+    isShopManager,
+    isOrderManager,
+    displayName: contextName,
+    photoURL: contextPhoto,
+  } = useAuth();
+  const hasAdminAccess = isAdmin || isShopManager || isOrderManager;
   const router = useRouter();
   const searchParams = useSearchParams();
   const settings = useSettings();
@@ -546,7 +557,15 @@ function AccountContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {hasAdminAccess && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:border-black hover:text-black transition-colors"
+              >
+                <LayoutDashboard size={14} /> Admin Panel
+              </Link>
+            )}
             <Link
               href="/shop"
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:border-black hover:text-black transition-colors"

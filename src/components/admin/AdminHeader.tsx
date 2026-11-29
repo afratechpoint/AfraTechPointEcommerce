@@ -36,6 +36,8 @@ export default function AdminHeader({ isOpen, setIsOpen }: AdminHeaderProps) {
     pageTitles[pathname] ??
     (pathname.startsWith("/admin/orders/")
       ? "Order Details"
+      : pathname.startsWith("/admin/customers/")
+      ? "Customer Details"
       : pathname.startsWith("/admin/virtual-products/")
       ? "Virtual Products"
       : pathname.startsWith("/admin/products/")

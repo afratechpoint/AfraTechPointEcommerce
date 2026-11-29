@@ -1,7 +1,8 @@
 "use server";
 
-import { verifyIdTokenString } from "@/lib/auth-server";
+import { isConfiguredAdminEmail, verifyIdTokenString } from "@/lib/auth-server";
 import { syncVerifiedUserRecord } from "@/lib/auth-sync";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { logSecurityEvent } from "@/lib/security/audit-log";
 
 /**
@@ -24,6 +25,28 @@ export async function syncUserToFirestore(
         reason: "Missing or invalid Firebase ID token on syncUserToFirestore",
       });
       return { success: false, error: "Unauthorized" };
+    }
+
+    // Defense-in-depth: block brand-new Google-only sessions from creating a Firestore
+    // profile until they have completed Gmail OTP verification + password setup.
+    if (decoded.firebase?.sign_in_provider === "google.com" && adminAuth) {
+      try {
+        const userRec = await adminAuth.getUser(decoded.uid);
+        const hasPassword = (userRec.providerData || []).some(
+          (p: any) => p.providerId === "password"
+        );
+        if (!hasPassword && !isConfiguredAdminEmail(decoded.email)) {
+          const existingSnap = await adminDb.collection("users").doc(decoded.uid).get();
+          if (!existingSnap.exists) {
+            return {
+              success: false,
+              error: "Please verify your Gmail OTP and set a password to open your account.",
+            };
+          }
+        }
+      } catch {
+        // Proceed with normal error handling below if Admin Auth lookup fails
+      }
     }
 
     const userData = await syncVerifiedUserRecord(

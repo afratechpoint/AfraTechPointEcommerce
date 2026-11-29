@@ -1,73 +1,9 @@
-import { Text, Section, Row, Column, Link } from "@react-email/components";
+import { Text, Section, Link, Hr } from "@react-email/components";
 import * as React from "react";
 import { getShopUrl } from "../utils";
 import { BaseLayout } from "../components/Layout";
 import { PrimaryButton } from "../components/Button";
 
-/* ── Styles (সব কম্পোনেন্টের আগে) ───────────────────────────────────── */
-const heroTitle: React.CSSProperties = {
-  fontSize: "34px",
-  fontWeight: "900",
-  color: "#111111",
-  margin: "0 0 16px",
-  letterSpacing: "-0.03em",
-  lineHeight: "1.15",
-};
-
-const heroSubtitle: React.CSSProperties = {
-  fontSize: "15px",
-  color: "#555555",
-  lineHeight: "26px",
-  margin: "0",
-};
-
-const sectionLabel: React.CSSProperties = {
-  fontSize: "10px",
-  fontWeight: "800",
-  color: "#bbbbbb",
-  letterSpacing: "0.25em",
-  margin: "0 0 16px",
-};
-
-const perkRow: React.CSSProperties = {
-  backgroundColor: "#f7f7f7",
-  borderRadius: "14px",
-  padding: "16px 16px",
-  marginBottom: "10px",
-};
-
-const perkEmoji: React.CSSProperties = {
-  fontSize: "24px",
-  margin: "0",
-  lineHeight: "1",
-};
-
-const perkTitle: React.CSSProperties = {
-  fontSize: "14px",
-  fontWeight: "800",
-  color: "#111111",
-  margin: "0 0 3px",
-};
-
-const perkSub: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#888888",
-  margin: "0",
-  lineHeight: "18px",
-};
-
-const ctaNote: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#aaaaaa",
-  margin: "16px 0 0",
-};
-
-const ctaLink: React.CSSProperties = {
-  color: "#111111",
-  fontWeight: "700",
-};
-
-/* ── Component ──────────────────────────────────────────────────────── */
 interface WelcomeEmailProps {
   customerName: string;
   logoUrl?: string;
@@ -80,76 +16,57 @@ export default function WelcomeEmail({
   shopUrl: propShop,
 }: WelcomeEmailProps) {
   const shopUrl = propShop || getShopUrl();
-  // ডিফল্ট লোগো URL (আপনার দেওয়া)
-  const finalLogoUrl = logoUrl || "https://i.ibb.co.com/TqvmBZyc/logo-wbg.png";
 
-  const perks = [
+  const highlights = [
     {
-      emoji: "⚡",
-      title: "Express Checkout",
-      sub: "Save addresses & pay faster on future orders",
+      title: "Faster checkout",
+      desc: "Save your shipping details for seamless ordering on future purchases.",
     },
     {
-      emoji: "📦",
-      title: "Live Order Tracking",
-      sub: "Follow every step from dispatch to delivery",
+      title: "Real-time order tracking",
+      desc: "Follow every order from confirmation to delivery in your account dashboard.",
     },
     {
-      emoji: "🎁",
-      title: "Exclusive Deals",
-      sub: "Members-only discounts & early access to sales",
+      title: "Authentic products & support",
+      desc: "Shop verified tech essentials backed by responsive customer support.",
     },
   ];
 
   return (
     <BaseLayout
-      previewText={`Welcome to Afra Tech Point, ${customerName}! 🎉`}
-      accentColor="#111111"
-      accentLabel="Welcome to the Family"
-      badgeEmoji="🎉"
-      logoUrl={finalLogoUrl}
+      previewText={`Welcome to Afra Tech Point, ${customerName}`}
+      accentColor="#111827"
+      accentLabel="Welcome"
+      logoUrl={logoUrl}
       shopUrl={shopUrl}
     >
-      {/* Hero */}
-      <Section style={{ textAlign: "center", marginBottom: "36px" }}>
-        <Text style={heroTitle}>
-          Welcome aboard,
-          <br />
-          {customerName}! 👋
-        </Text>
-        <Text style={heroSubtitle}>
-          Your Afra Tech Point account is ready. You now have access to our
-          premium catalog of the latest electronics, smart devices, and much
-          more.
+      <Section style={{ marginBottom: "24px" }}>
+        <Text style={heading}>Welcome to Afra Tech Point</Text>
+        <Text style={paragraph}>
+          Hi <strong style={{ color: "#111827", fontWeight: "600" }}>{customerName}</strong>, thank you for creating an account with us. Your profile is now active and ready to use.
         </Text>
       </Section>
 
-      {/* Divider label */}
-      <Text style={sectionLabel}>YOUR ACCOUNT PERKS</Text>
-
-      {/* Perks */}
-      <Section style={{ marginBottom: "36px" }}>
-        {perks.map((p) => (
-          <Row key={p.title} style={perkRow}>
-            <Column style={{ width: "48px", verticalAlign: "middle" }}>
-              <Text style={perkEmoji}>{p.emoji}</Text>
-            </Column>
-            <Column style={{ verticalAlign: "middle" }}>
-              <Text style={perkTitle}>{p.title}</Text>
-              <Text style={perkSub}>{p.sub}</Text>
-            </Column>
-          </Row>
+      {/* Clean Feature List */}
+      <Section style={listCard}>
+        {highlights.map((item, idx) => (
+          <React.Fragment key={item.title}>
+            <Section style={{ padding: "12px 0" }}>
+              <Text style={itemTitle}>{item.title}</Text>
+              <Text style={itemDesc}>{item.desc}</Text>
+            </Section>
+            {idx < highlights.length - 1 && <Hr style={itemDivider} />}
+          </React.Fragment>
         ))}
       </Section>
 
-      {/* CTA */}
-      <Section style={{ textAlign: "center" }}>
-        <PrimaryButton href={shopUrl} color="#111111">
-          Explore the Store →
+      <Section>
+        <PrimaryButton href={shopUrl} color="#111827" fullWidth>
+          Browse the Store
         </PrimaryButton>
-        <Text style={ctaNote}>
-          Questions?{" "}
-          <Link href={`${shopUrl}/contact`} style={ctaLink}>
+        <Text style={helperNote}>
+          Need help getting started?{" "}
+          <Link href={`${shopUrl}/contact`} style={inlineLink}>
             Contact our support team
           </Link>
         </Text>
@@ -157,3 +74,63 @@ export default function WelcomeEmail({
     </BaseLayout>
   );
 }
+
+/* ── Styles ──────────────────────────────────────────────────────────── */
+
+const heading: React.CSSProperties = {
+  fontSize: "22px",
+  fontWeight: "700",
+  color: "#111827",
+  letterSpacing: "-0.02em",
+  lineHeight: "30px",
+  margin: "0 0 10px",
+};
+
+const paragraph: React.CSSProperties = {
+  fontSize: "14px",
+  color: "#4b5563",
+  lineHeight: "22px",
+  margin: "0",
+};
+
+const listCard: React.CSSProperties = {
+  backgroundColor: "#f9fafb",
+  border: "1px solid #e4e4e7",
+  borderRadius: "10px",
+  padding: "6px 20px",
+  marginBottom: "24px",
+};
+
+const itemTitle: React.CSSProperties = {
+  fontSize: "13px",
+  fontWeight: "600",
+  color: "#111827",
+  margin: "0 0 2px",
+  lineHeight: "18px",
+};
+
+const itemDesc: React.CSSProperties = {
+  fontSize: "13px",
+  color: "#52525b",
+  margin: "0",
+  lineHeight: "19px",
+};
+
+const itemDivider: React.CSSProperties = {
+  borderColor: "#e4e4e7",
+  margin: "0",
+};
+
+const helperNote: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#71717a",
+  textAlign: "center" as const,
+  margin: "14px 0 0",
+  lineHeight: "18px",
+};
+
+const inlineLink: React.CSSProperties = {
+  color: "#111827",
+  fontWeight: "600",
+  textDecoration: "underline",
+};

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import {
@@ -11,6 +11,18 @@ import {
   sendPasswordReset,
 } from "@/lib/firebase/auth";
 import { syncUserToFirestore } from "@/app/actions/auth";
+
+export type GoogleSignInOutcome =
+  | { status: "ready" }
+  | {
+      status: "otp_required";
+      email: string;
+      name: string;
+      resendToken: string;
+      reusedExistingOtp?: boolean;
+      cooldownRemainingSeconds?: number;
+      message?: string;
+    };
 
 interface AuthContextValue {
   user: User | null;
@@ -23,7 +35,7 @@ interface AuthContextValue {
   photoURL: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
-  googleSignIn: () => Promise<void>;
+  googleSignIn: () => Promise<GoogleSignInOutcome>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
 }
@@ -37,6 +49,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [photoURL, setPhotoURL] = useState<string | null>(null);
 
+  // Prevents onAuthStateChanged from exposing or syncing a temporary Google popup
+  // user before /api/auth/google/initiate verifies whether OTP + password setup is needed.
+  const suppressAuthStateRef = useRef(false);
+
   const adminEmails = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || "")
     .toLowerCase()
     .split(",")
@@ -48,47 +64,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isShopManager = role === "shop_manager";
   const isOrderManager = role === "order_manager";
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      if (firebaseUser) {
-        try {
-          const idToken = await firebaseUser.getIdToken();
-          const result = await syncUserToFirestore(
-            idToken,
-            firebaseUser.displayName || "",
-            firebaseUser.photoURL || ""
-          );
+  const syncSignedInUser = useCallback(async (firebaseUser: User | null) => {
+    setUser(firebaseUser);
+    if (firebaseUser) {
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        const result = await syncUserToFirestore(
+          idToken,
+          firebaseUser.displayName || "",
+          firebaseUser.photoURL || ""
+        );
 
-          if (result.success && result.userData) {
-            setDisplayName(result.userData.displayName || firebaseUser.displayName || null);
-            setPhotoURL(result.userData.photoURL || firebaseUser.photoURL || null);
-            setRole(result.userData.role || "customer");
-          } else {
-            setDisplayName(firebaseUser.displayName);
-            setPhotoURL(firebaseUser.photoURL);
-            setRole("customer");
-          }
-
-          const tokenResult = await firebaseUser.getIdTokenResult();
-          const claimRole = tokenResult.claims.role as string | undefined;
-          if (claimRole !== (result.userData?.role || "customer")) {
-            firebaseUser.getIdToken(true).catch(() => {});
-          }
-        } catch {
-          setRole("customer");
+        if (result.success && result.userData) {
+          setDisplayName(result.userData.displayName || firebaseUser.displayName || null);
+          setPhotoURL(result.userData.photoURL || firebaseUser.photoURL || null);
+          setRole(result.userData.role || "customer");
+        } else {
           setDisplayName(firebaseUser.displayName);
           setPhotoURL(firebaseUser.photoURL);
+          setRole("customer");
         }
-      } else {
-        setRole(null);
-        setDisplayName(null);
-        setPhotoURL(null);
+
+        const tokenResult = await firebaseUser.getIdTokenResult();
+        const claimRole = tokenResult.claims.role as string | undefined;
+        if (claimRole !== (result.userData?.role || "customer")) {
+          firebaseUser.getIdToken(true).catch(() => {});
+        }
+      } catch {
+        setRole("customer");
+        setDisplayName(firebaseUser.displayName);
+        setPhotoURL(firebaseUser.photoURL);
       }
-      setLoading(false);
+    } else {
+      setRole(null);
+      setDisplayName(null);
+      setPhotoURL(null);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (suppressAuthStateRef.current) {
+        return;
+      }
+      await syncSignedInUser(firebaseUser);
     });
     return () => unsubscribe();
-  }, []);
+  }, [syncSignedInUser]);
 
   const signIn = async (email: string, password: string) => {
     await signInWithEmail(email, password);
@@ -104,15 +127,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const googleSignIn = async () => {
-    const cred = await signInWithGoogle();
-    if (cred.user) {
-      cred.user
-        .getIdToken()
-        .then((idToken) =>
-          syncUserToFirestore(idToken, cred.user.displayName || "", cred.user.photoURL || "")
-        )
-        .catch(() => {});
+  const googleSignIn = async (): Promise<GoogleSignInOutcome> => {
+    suppressAuthStateRef.current = true;
+    try {
+      const cred = await signInWithGoogle();
+      const idToken = await cred.user.getIdToken();
+
+      const res = await fetch("/api/auth/google/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        await logOut().catch(() => {});
+        throw new Error(data.error || "Unable to continue with Google. Please try again.");
+      }
+
+      if (data.status === "otp_required") {
+        // Immediately sign out while auth-state listener is suppressed so the account
+        // stays strictly closed until Gmail OTP + Password setup completes.
+        await logOut().catch(() => {});
+        setUser(null);
+        setRole(null);
+        setDisplayName(null);
+        setPhotoURL(null);
+        return {
+          status: "otp_required",
+          email: String(data.email || cred.user.email || ""),
+          name: String(data.name || cred.user.displayName || ""),
+          resendToken: String(data.resendToken || ""),
+          reusedExistingOtp: Boolean(data.reusedExistingOtp),
+          cooldownRemainingSeconds:
+            typeof data.cooldownRemainingSeconds === "number"
+              ? data.cooldownRemainingSeconds
+              : 60,
+          message: typeof data.message === "string" ? data.message : undefined,
+        };
+      }
+
+      // Returning user who already has a password configured -> finalize sign-in cleanly
+      suppressAuthStateRef.current = false;
+      await syncSignedInUser(cred.user);
+      return { status: "ready" };
+    } catch (err) {
+      if (auth.currentUser) {
+        await logOut().catch(() => {});
+      }
+      throw err;
+    } finally {
+      suppressAuthStateRef.current = false;
     }
   };
 

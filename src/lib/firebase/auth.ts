@@ -19,6 +19,7 @@ import {
 import { auth } from "./client";
 
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 // ── Sign In ───────────────────────────────────────────────────────
 export async function signInWithEmail(

@@ -24,6 +24,7 @@ interface ProductInfoProps {
   displaySalePrice?: number;
   displayImage: string;
   currencySymbol?: string;
+  onReviewsClick?: () => void;
 }
 
 export default function ProductInfo({
@@ -37,6 +38,7 @@ export default function ProductInfo({
   displaySalePrice,
   displayImage,
   currencySymbol = "৳",
+  onReviewsClick,
 }: ProductInfoProps) {
   const hasVariants = Boolean(product.variants && product.variants.length > 0);
   const customFields = product.virtualType === "social"
@@ -77,17 +79,31 @@ export default function ProductInfo({
                product.virtualType === "software" ? "Digital download" : "Virtual"}
             </span>
           )}
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-gray-50 rounded-full border border-gray-100">
-            <Star size={10} className="text-black fill-current" />
-            <span className="text-[8px] md:text-[9px] font-bold text-black">
-              {product.rating?.toFixed(1) ?? "4.9"} / 5.0
-            </span>
-          </div>
-          {product.reviewCount && (
-            <span className="text-[8px] text-gray-400 font-medium">
-              ({product.reviewCount} reviews)
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={onReviewsClick}
+            className="flex items-center gap-1.5 px-3 py-1 bg-gray-50 hover:bg-gray-100 rounded-full border border-gray-100 transition-colors cursor-pointer"
+            title="View customer reviews"
+          >
+            {Number(product.reviewCount) > 0 && Number(product.rating) > 0 ? (
+              <>
+                <Star size={10} className="text-amber-500 fill-amber-500" />
+                <span className="text-[8px] md:text-[9px] font-bold text-black tabular-nums">
+                  {Number(product.rating).toFixed(1)} / 5.0
+                </span>
+                <span className="text-[8px] md:text-[9px] text-gray-500 font-semibold">
+                  ({product.reviewCount} {product.reviewCount === 1 ? "review" : "reviews"})
+                </span>
+              </>
+            ) : (
+              <>
+                <Star size={10} className="text-gray-400" />
+                <span className="text-[8px] md:text-[9px] font-bold text-gray-500">
+                  No reviews yet
+                </span>
+              </>
+            )}
+          </button>
           <span
             className={cn(
               "px-2.5 py-1 rounded-full text-[8px] md:text-[9px] font-bold uppercase tracking-wider border",

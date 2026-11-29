@@ -112,6 +112,14 @@ export default async function ProductDetailPage({ params }: Props) {
   let product: any = null;
   try {
     product = await storage.getProductById(id);
+    if (product) {
+      const reviewStats = await storage.getProductReviews(id);
+      product = {
+        ...product,
+        rating: reviewStats.averageRating,
+        reviewCount: reviewStats.reviewCount,
+      };
+    }
   } catch (e) {
     // Client component handles not found state gracefully
   }
@@ -161,6 +169,17 @@ export default async function ProductDetailPage({ params }: Props) {
           name: "Afra Tech Point",
         },
       },
+      ...(Number(product.reviewCount) > 0 && Number(product.rating) > 0
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: Number(product.rating).toFixed(1),
+              reviewCount: Number(product.reviewCount),
+              bestRating: 5,
+              worstRating: 1,
+            },
+          }
+        : {}),
     };
 
     breadcrumbLd = {
