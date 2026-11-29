@@ -2,6 +2,13 @@ import type { Metadata } from "next";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
 import { STORE_FAQS } from "@/lib/llms-txt";
+import { buildSocialOgImage } from "@/lib/og-image";
+
+const contactOg = buildSocialOgImage({
+  title: "Contact Us & Support",
+  subtitle: "Reach Afra Tech Point for product inquiries, order help, and fast support.",
+  shopUrl: getAppUrl(),
+});
 
 export const metadata: Metadata = {
   title: "Contact Us & Support",
@@ -15,6 +22,14 @@ export const metadata: Metadata = {
     description:
       "Get in touch with Afra Tech Point for customer support, product inquiries, and assistance.",
     url: "/contact",
+    images: [contactOg],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Contact Us & Support | Afra Tech Point",
+    description:
+      "Get in touch with Afra Tech Point for customer support, product inquiries, and assistance.",
+    images: [contactOg.url],
   },
 };
 

@@ -51,6 +51,7 @@ import { GET as getLlmsTxt } from "@/app/llms.txt/route";
 import { GET as getLlmsFullTxt } from "@/app/llms-full.txt/route";
 import robots from "@/app/robots";
 import { isAdSenseAllowedPath } from "@/lib/adsense";
+import { buildSocialOgImage, isAllowedOgSourceUrl } from "@/lib/og-image";
 import { POST as postUpload } from "@/app/api/upload/route";
 import { POST as postSteadfastWebhook } from "@/app/api/webhooks/steadfast/route";
 import { GET as getGeoDivision } from "@/app/api/geo/division/[division]/route";
@@ -1928,5 +1929,44 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     const oaiRule = rules.find((r) => r.userAgent === "OAI-SearchBot");
     assert.equal(oaiRule?.allow, "/");
     assert.equal(Array.isArray(oaiRule?.disallow) && oaiRule.disallow.includes("/admin/"), true);
+  });
+
+  it("21. Builds guaranteed 1200x630 landscape OG images for Facebook large cards and blocks SSRF image sources", () => {
+    const ikOg = buildSocialOgImage({
+      rawImageUrl:
+        "https://ik.imagekit.io/afratechpoint/products/sample_square.webp?tr=w-400",
+      title: "Instagram Combo Package",
+      shopUrl: "https://www.afratechpoint.shop",
+    });
+    assert.equal(ikOg.width, 1200);
+    assert.equal(ikOg.height, 630);
+    assert.equal(ikOg.type, "image/jpeg");
+    assert.match(
+      ikOg.url,
+      /tr=w-1200%2Ch-630%2Ccm-pad_resize%2Cbg-blurred%2Cf-jpg%2Cq-90/
+    );
+
+    // Non-ImageKit allowlisted URL routes cleanly through /og
+    const externalOg = buildSocialOgImage({
+      rawImageUrl: "https://i.ibb.co/example/pic.png",
+      title: "Smart Watch",
+      price: "৳1999",
+      shopUrl: "https://www.afratechpoint.shop",
+    });
+    assert.equal(externalOg.width, 1200);
+    assert.equal(externalOg.height, 630);
+    assert.equal(externalOg.type, "image/png");
+    assert.match(externalOg.url, /^https:\/\/www\.afratechpoint\.shop\/og\?/);
+    assert.match(externalOg.url, /image=https%3A%2F%2Fi\.ibb\.co/);
+
+    // Disallowed / SSRF internal URL MUST be stripped and rejected
+    assert.equal(isAllowedOgSourceUrl("http://169.254.169.254/latest/meta-data/"), false);
+    assert.equal(isAllowedOgSourceUrl("https://evil.example.com/payload.png"), false);
+    const ssrfOg = buildSocialOgImage({
+      rawImageUrl: "http://169.254.169.254/latest/meta-data/",
+      title: "Test",
+      shopUrl: "https://www.afratechpoint.shop",
+    });
+    assert.equal(ssrfOg.url.includes("169.254.169.254"), false);
   });
 });

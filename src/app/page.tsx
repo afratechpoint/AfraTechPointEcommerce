@@ -11,6 +11,7 @@ import { storage } from "@/lib/storage";
 import { isProductOutOfStock, sanitizePublicProduct } from "@/lib/inventory";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
+import { buildSocialOgImage } from "@/lib/og-image";
 import {
   getEnvAdSensePublisherId,
   isValidAdSensePublisherId,
@@ -23,9 +24,20 @@ import AdSenseSlot from "@/components/AdSenseSlot";
 import Footer from "@/components/Footer";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const shopUrl = getAppUrl();
   let publisherId = "";
+  let storeName = "Afra Tech Point";
+  let shortDescription =
+    "Afra Tech Point - Your premier destination in Bangladesh for authentic smartphones, smartwatches, wireless earbuds, and cutting-edge tech gadgets with fast home delivery.";
+  let heroBannerUrl: string | undefined;
+
   try {
     const settings = await storage.getSettings();
+    if (settings?.storeName) storeName = settings.storeName;
+    if (settings?.shortDescription) shortDescription = settings.shortDescription;
+    if (Array.isArray(settings?.banners) && settings.banners[0]?.imageUrl) {
+      heroBannerUrl = settings.banners[0].imageUrl;
+    }
     const fromSettings = normalizeAdSensePublisherId(
       (settings as any)?.adsensePublisherId
     );
@@ -39,13 +51,36 @@ export async function generateMetadata(): Promise<Metadata> {
     publisherId = getEnvAdSensePublisherId();
   }
 
-  return publisherId
-    ? {
-        other: {
-          "google-adsense-account": publisherId,
-        },
-      }
-    : {};
+  const homeOg = buildSocialOgImage({
+    rawImageUrl: heroBannerUrl,
+    title: `${storeName} | Best Online Tech & Gadget Shop`,
+    subtitle: shortDescription,
+    shopUrl,
+  });
+
+  return {
+    openGraph: {
+      type: "website",
+      siteName: storeName,
+      title: `${storeName} | Best Online Tech & Gadget Shop in Bangladesh`,
+      description: shortDescription,
+      url: shopUrl,
+      images: [homeOg],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${storeName} | Best Online Tech & Gadget Shop in Bangladesh`,
+      description: shortDescription,
+      images: [homeOg.url],
+    },
+    ...(publisherId
+      ? {
+          other: {
+            "google-adsense-account": publisherId,
+          },
+        }
+      : {}),
+  };
 }
 
 export default async function Home() {

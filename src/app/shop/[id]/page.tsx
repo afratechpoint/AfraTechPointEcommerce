@@ -15,6 +15,7 @@ import { storage } from "@/lib/storage";
 import { isProductOutOfStock, sanitizePublicProduct } from "@/lib/inventory";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
+import { buildSocialOgImage } from "@/lib/og-image";
 
 const SHOP_URL = getAppUrl();
 
@@ -39,13 +40,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       product.salePrice ?? product.regularPrice ?? product.price ?? 0;
     const currency = "BDT";
 
-    // Use the raw product image URL for OG — ensuring it's absolute
-    let imageUrl = product.image;
-    if (imageUrl && !imageUrl.startsWith("http")) {
-       // Combine with shop URL if it's relative
-       imageUrl = `${SHOP_URL}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
-    }
-    if (!imageUrl) imageUrl = `${SHOP_URL}/logo.png`;
+    // Build a guaranteed 1200x630 (1.91:1) landscape JPEG/PNG social card
+    // so Facebook/WhatsApp/X ALWAYS display the full-width large link preview.
+    const ogImg = buildSocialOgImage({
+      rawImageUrl: product.image,
+      title,
+      subtitle: description,
+      price: price > 0 ? `৳${Number(price).toFixed(0)}` : undefined,
+      shopUrl: SHOP_URL,
+    });
 
     return {
       title,
@@ -68,20 +71,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: `${title} | ${siteName}`,
         description,
         url: `${SHOP_URL}/shop/${id}`,
-        images: [
-          {
-            url: imageUrl,
-            width: 1200,
-            height: 630,
-            alt: title,
-          },
-        ],
+        images: [ogImg],
       },
       twitter: {
         card: "summary_large_image",
         title: `${title} | ${siteName}`,
         description,
-        images: [imageUrl],
+        images: [ogImg.url],
       },
       other: {
         // Rich product snippet for Facebook / WhatsApp / Google
@@ -91,6 +87,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   } catch (err) {
     console.error("[generateMetadata] Error:", err);
+    const fallbackOg = buildSocialOgImage({
+      title: "Afra Tech Point",
+      subtitle: "Shop electronics & gadgets at Afra Tech Point.",
+      shopUrl: SHOP_URL,
+    });
     // Fallback metadata if product lookup fails
     return {
       title: "Product",
@@ -101,7 +102,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       openGraph: {
         title: "Afra Tech Point",
         description: "Shop electronics at Afra Tech Point.",
-        images: [`${SHOP_URL}/logo.png`],
+        images: [fallbackOg],
       },
     };
   }

@@ -11,6 +11,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
 import { getEnvAdSensePublisherId } from "@/lib/adsense";
+import { buildSocialOgImage } from "@/lib/og-image";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -52,12 +53,14 @@ export function generateMetadata(): Metadata {
   const settings: any = defaultSettings;
 
   const shopUrl = getAppUrl();
-  const logoImage = settings.logoUrl || `${shopUrl}/logo.png`;
-  // Use a clean, cacheable version of the logo for OG (no ImageKit transforms that might be blocked)
-  const ogImage = logoImage.startsWith("http") ? logoImage : `${shopUrl}${logoImage}`;
   const siteDescription =
     settings.shortDescription ||
     "Afra Tech Point - Your premier destination in Bangladesh for authentic smartphones, smartwatches, wireless earbuds, and cutting-edge tech gadgets with fast home delivery.";
+  const defaultOgImg = buildSocialOgImage({
+    title: `${settings.storeName} | Best Online Tech & Gadget Shop`,
+    subtitle: siteDescription,
+    shopUrl,
+  });
 
   return {
     metadataBase: new URL(shopUrl),
@@ -117,20 +120,13 @@ export function generateMetadata(): Metadata {
       title: `${settings.storeName} | Best Online Tech & Gadget Shop in Bangladesh`,
       description: siteDescription,
       url: shopUrl,
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: settings.storeName,
-        },
-      ],
+      images: [defaultOgImg],
     },
     twitter: {
       card: "summary_large_image",
       title: `${settings.storeName} | Best Online Tech & Gadget Shop in Bangladesh`,
       description: siteDescription,
-      images: [ogImage],
+      images: [defaultOgImg.url],
     },
   };
 }

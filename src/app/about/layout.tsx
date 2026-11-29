@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
+import { buildSocialOgImage } from "@/lib/og-image";
+
+const aboutOg = buildSocialOgImage({
+  title: "About Afra Tech Point",
+  subtitle: "Everyday tech, curated with care and delivered across Bangladesh.",
+  shopUrl: getAppUrl(),
+});
 
 export const metadata: Metadata = {
   title: "About Us",
@@ -14,6 +21,14 @@ export const metadata: Metadata = {
     description:
       "Learn about Afra Tech Point - Bangladesh's trusted online destination for authentic tech products and innovative gadgets.",
     url: "/about",
+    images: [aboutOg],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "About Us | Afra Tech Point",
+    description:
+      "Learn about Afra Tech Point - Bangladesh's trusted online destination for authentic tech products and innovative gadgets.",
+    images: [aboutOg.url],
   },
 };
 
