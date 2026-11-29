@@ -15,6 +15,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AdSenseSlot from "@/components/AdSenseSlot";
 import { useUI } from "@/lib/ui";
 import { useSettings } from "@/components/SettingsProvider";
 import PremiumLoader from "@/components/PremiumLoader";
@@ -302,6 +303,9 @@ export default function ProductDetailClient({ initialProduct }: { initialProduct
             category={product.category}
             currencySymbol={currencySymbol}
           />
+
+          {/* Optional Manual Product AdSense Slot (renders nothing unless configured) */}
+          <AdSenseSlot slotKey="adsenseProductSlot" className="mt-8" />
         </main>
       </div>
 

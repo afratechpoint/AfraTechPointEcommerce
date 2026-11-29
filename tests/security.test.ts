@@ -46,6 +46,8 @@ import {
   DELETE as deleteProductById,
 } from "@/app/api/products/[id]/route";
 import { PUT as putSettings } from "@/app/api/settings/route";
+import { GET as getAdsTxt } from "@/app/ads.txt/route";
+import { isAdSenseAllowedPath } from "@/lib/adsense";
 import { POST as postUpload } from "@/app/api/upload/route";
 import { POST as postSteadfastWebhook } from "@/app/api/webhooks/steadfast/route";
 import { GET as getGeoDivision } from "@/app/api/geo/division/[division]/route";
@@ -1811,5 +1813,83 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
       "Crystal clear ANC+ENC wireless earbuds with 28-hour battery."
     );
     assert.equal(saved.banners[0].linkUrl, "/shop/prod_123");
+  });
+
+  it("19. Validates AdSense Publisher/Slot IDs, generates /ads.txt dynamically, and enforces route policy guards", async () => {
+    // 1. Before configuration, /ads.txt returns 404
+    const unconfiguredRes = await getAdsTxt();
+    assert.equal(unconfiguredRes.status, 404);
+
+    // 2. Rejects malformed/XSS Publisher ID and non-numeric Ad Slot ID
+    const badPubRes = await putSettings(
+      makeJsonRequest(
+        "http://localhost:3000/api/settings",
+        "PUT",
+        {
+          adsenseEnabled: true,
+          adsensePublisherId: 'ca-pub-123"><script>alert(1)</script>',
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(badPubRes.status, 400);
+
+    const badSlotRes = await putSettings(
+      makeJsonRequest(
+        "http://localhost:3000/api/settings",
+        "PUT",
+        {
+          adsenseHomeSlot: "not-a-slot-id!",
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(badSlotRes.status, 400);
+
+    // 3. Valid pub-... auto-normalizes to ca-pub-... and activates dynamic /ads.txt
+    const okRes = await putSettings(
+      makeJsonRequest(
+        "http://localhost:3000/api/settings",
+        "PUT",
+        {
+          adsenseEnabled: true,
+          adsensePublisherId: "pub-1234567890123456",
+          adsenseHomeSlot: "9876543210",
+          adsenseShopSlot: "1234567890",
+        },
+        TOKEN_ADMIN_D
+      )
+    );
+    assert.equal(okRes.status, 200);
+    const saved = await okRes.json();
+    assert.equal(saved.adsenseEnabled, true);
+    assert.equal(saved.adsensePublisherId, "ca-pub-1234567890123456");
+    assert.equal(saved.adsenseHomeSlot, "9876543210");
+
+    const adsTxtRes = await getAdsTxt();
+    assert.equal(adsTxtRes.status, 200);
+    const adsTxtBody = (await adsTxtRes.text()).trim();
+    assert.equal(
+      adsTxtBody,
+      "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0"
+    );
+
+    // 4. Policy route guard blocks admin/auth/checkout/account and allows public storefront pages
+    for (const blocked of [
+      "/admin",
+      "/admin/settings",
+      "/login",
+      "/register",
+      "/reset-password",
+      "/verify-email",
+      "/cart",
+      "/checkout",
+      "/account",
+    ]) {
+      assert.equal(isAdSenseAllowedPath(blocked), false, `Expected ${blocked} to be blocked`);
+    }
+    for (const allowed of ["/", "/shop", "/shop/prod_123", "/privacy", "/terms", "/about", "/contact"]) {
+      assert.equal(isAdSenseAllowedPath(allowed), true, `Expected ${allowed} to be allowed`);
+    }
   });
 });

@@ -48,13 +48,13 @@ const nextConfig = {
               key: "Content-Security-Policy",
               value: [
                 "default-src 'self'",
-                // Next.js hydration + Firebase SDKs (no 'unsafe-eval' in production)
-                "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com",
+                // Next.js hydration + Firebase SDKs + Google AdSense (no 'unsafe-eval' in production)
+                "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://adservice.google.com https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com",
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
                 "font-src 'self' data: https://fonts.gstatic.com",
-                "img-src 'self' data: blob: https://i.ibb.co https://i.ibb.co.com https://images.unsplash.com https://firebasestorage.googleapis.com https://*.googleusercontent.com https://ik.imagekit.io https://afratechpoint.shop",
-                "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com",
-                "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
+                "img-src 'self' data: blob: https://i.ibb.co https://i.ibb.co.com https://images.unsplash.com https://firebasestorage.googleapis.com https://*.googleusercontent.com https://ik.imagekit.io https://afratechpoint.shop https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://www.google.com",
+                "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://csi.gstatic.com https://fundingchoicesmessages.google.com",
+                "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://www.google.com https://fundingchoicesmessages.google.com",
                 "worker-src 'self' blob:",
                 "frame-ancestors 'self'",
                 "object-src 'none'",

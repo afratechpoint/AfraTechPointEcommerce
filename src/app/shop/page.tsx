@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useCart } from "@/lib/cart";
 import Footer from "@/components/Footer";
 import Navbar from "@/components/Navbar";
+import AdSenseSlot from "@/components/AdSenseSlot";
 import { useSettings } from "@/components/SettingsProvider";
 import { Suspense } from "react";
 import PremiumLoader from "@/components/PremiumLoader";
@@ -553,6 +554,9 @@ function ShopContent() {
             </AnimatePresence>
           </main>
         </div>
+
+        {/* Optional Manual Shop AdSense Slot (renders nothing unless configured) */}
+        <AdSenseSlot slotKey="adsenseShopSlot" className="mt-8" />
 
       </div>
 

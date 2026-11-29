@@ -28,25 +28,25 @@ export default function TermsPage() {
       id: "payment",
       icon: <CreditCard size={20} className="text-green-500" />,
       title: "Payments & Pricing",
-      content: "All prices are listed in USD. We reserve the right to change prices at any time without notice. Payments are processed securely via our trusted payment partners. Tax and shipping costs will be calculated at checkout."
+      content: "All prices are listed in Bangladeshi Taka (BDT / ৳). We reserve the right to update product prices and availability at any time without prior notice. Orders can be paid via Cash on Delivery (where eligible) or verified local mobile banking methods (such as bKash, Nagad, or Rocket). Applicable delivery charges are clearly shown at checkout before order confirmation."
     },
     {
       id: "intellectual",
       icon: <Shield size={20} className="text-red-500" />,
       title: "Intellectual Property",
-      content: "The content on this website, including designs, logos, and product imagery, is owned by Afra Tech Point or its licensors. You may not reproduce, distribute, or create derivative works without explicit permission."
+      content: "The content on this website, including designs, logos, text, and product imagery, is owned by Afra Tech Point or its licensors. You may not reproduce, distribute, or create derivative works without explicit permission."
     },
     {
       id: "returns",
       icon: <Bookmark size={20} className="text-orange-500" />,
-      title: "Returns & Refunds",
-      content: "We offer a 30-day return policy for unused items in their original packaging. Refunds are processed within 7-10 business days of receiving the returned goods. Digital products are non-refundable."
+      title: "Returns, Refunds & Digital Delivery",
+      content: "We offer a 7-day return and replacement policy for unused physical items in their original undamaged packaging with proof of purchase. Approved refunds are processed within 5-7 business days after inspection. Digital products, software licenses, and account/social services are non-refundable once delivered or fulfilled, except when a verified technical issue prevents delivery."
     },
     {
       id: "contact",
       icon: <HelpCircle size={20} className="text-teal-500" />,
-      title: "Support & Contact",
-      content: "If you have any questions regarding these terms, please contact our legal team at afratechpoint@gmail.com or through our Contact Us page."
+      title: "Privacy, Support & Contact",
+      content: "Your use of our store is also governed by our Privacy Policy (available at /privacy), which explains how we handle customer data, cookies, and third-party advertising. If you have any questions regarding these terms, please contact us at afratechpoint@gmail.com or through our Contact Us page."
     }
   ];
 
@@ -79,7 +79,7 @@ export default function TermsPage() {
               transition={{ delay: 0.2 }}
               className="text-gray-500 text-lg font-medium"
             >
-              Last Updated: March 17, 2026
+              Last Updated: November 29, 2026
             </motion.p>
           </section>
 

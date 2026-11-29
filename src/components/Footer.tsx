@@ -106,7 +106,15 @@ export default function Footer() {
             <div>
               <h4 className="text-gray-900 text-xs font-black uppercase tracking-[0.2em] mb-5">Company</h4>
               <ul className="space-y-3">
-                {(settings.footerCompany || []).map((link) => (
+                {(settings.footerCompany && settings.footerCompany.length > 0
+                  ? settings.footerCompany
+                  : [
+                      { id: "default-about", label: "About Us", href: "/about" },
+                      { id: "default-contact", label: "Contact Us", href: "/contact" },
+                      { id: "default-privacy", label: "Privacy Policy", href: "/privacy" },
+                      { id: "default-terms", label: "Terms of Service", href: "/terms" },
+                    ]
+                ).map((link) => (
                   <li key={link.id}>
                     <Link href={link.href} className="text-gray-500 hover:text-black text-sm font-medium transition-colors">
                       {link.label}
@@ -124,9 +132,13 @@ export default function Footer() {
             © {new Date().getFullYear()} {settings.storeName}. All rights reserved.
           </p>
           <div className="flex flex-wrap justify-center gap-4 sm:gap-6">
-            {["Privacy Policy", "Terms of Service", "Cookies"].map((item) => (
-              <Link key={item} href="#" className="text-gray-500 hover:text-black text-xs transition-colors">
-                {item}
+            {[
+              { label: "Privacy Policy", href: "/privacy" },
+              { label: "Terms of Service", href: "/terms" },
+              { label: "Cookies", href: "/privacy#cookies" },
+            ].map((item) => (
+              <Link key={item.label} href={item.href} className="text-gray-500 hover:text-black text-xs transition-colors">
+                {item.label}
               </Link>
             ))}
           </div>

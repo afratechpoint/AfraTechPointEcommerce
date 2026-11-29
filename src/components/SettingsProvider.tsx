@@ -46,6 +46,11 @@ export interface Settings {
   themeId: ThemeId;
   announcementText: string;
   announcementActive: boolean;
+  adsenseEnabled?: boolean;
+  adsensePublisherId?: string;
+  adsenseHomeSlot?: string;
+  adsenseShopSlot?: string;
+  adsenseProductSlot?: string;
   businessHours: string;
   signatureUrl?: string;
   signatureName?: string;

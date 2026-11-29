@@ -10,6 +10,7 @@ import { THEMES, ThemeId } from "@/lib/themes";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { getAppUrl } from "@/lib/app-url";
 import { safeJsonLdStringify } from "@/lib/security/validation";
+import { getEnvAdSensePublisherId } from "@/lib/adsense";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -148,11 +149,15 @@ export default function RootLayout({
   const themeId = (settings.themeId as ThemeId) || "midnight";
   const theme = THEMES[themeId] || THEMES.midnight;
   const shopUrl = getAppUrl();
+  const envAdSenseId = getEnvAdSensePublisherId();
 
   return (
     <html lang="en" className="bg-[#f9fafb]" suppressHydrationWarning>
       <head>
         <meta name="format-detection" content="telephone=no" />
+        {envAdSenseId && (
+          <meta name="google-adsense-account" content={envAdSenseId} />
+        )}
         <script
           dangerouslySetInnerHTML={{
             __html:

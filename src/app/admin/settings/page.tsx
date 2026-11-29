@@ -9,6 +9,10 @@ import {
   Scissors,
   ChevronUp,
   ChevronDown,
+  ExternalLink,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -16,6 +20,12 @@ import MediaPickerModal from "@/components/admin/MediaPickerModal";
 import ImageCropperModal from "@/components/admin/ImageCropperModal";
 import AdminSelect from "@/components/admin/AdminSelect";
 import { authenticatedFetch } from "@/lib/api-helper";
+import {
+  isValidAdSensePublisherId,
+  isValidAdSenseSlotId,
+  normalizeAdSensePublisherId,
+  toAdsTxtLine,
+} from "@/lib/adsense";
 
 interface NavItem {
   id: string;
@@ -423,9 +433,15 @@ export default function AdminSettings() {
   const [codEnabled, setCodEnabled] = useState<boolean>(true);
   const [deliveryCharge, setDeliveryCharge] = useState<string>("0");
 
+  const [adsenseEnabled, setAdsenseEnabled] = useState<boolean>(false);
+  const [adsensePublisherId, setAdsensePublisherId] = useState<string>("");
+  const [adsenseHomeSlot, setAdsenseHomeSlot] = useState<string>("");
+  const [adsenseShopSlot, setAdsenseShopSlot] = useState<string>("");
+  const [adsenseProductSlot, setAdsenseProductSlot] = useState<string>("");
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<"general" | "header" | "footer" | "social">("general");
+  const [activeTab, setActiveTab] = useState<"general" | "header" | "footer" | "social" | "adsense">("general");
 
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
   const [pickingFor, setPickingFor] = useState<"logo" | "signature" | null>(null);
@@ -452,6 +468,11 @@ export default function AdminSettings() {
         setPaymentMethods(Array.isArray(data.paymentMethods) ? data.paymentMethods : []);
         setCodEnabled(data.codEnabled !== false);
         setDeliveryCharge(String(Number(data.deliveryCharge) || 0));
+        setAdsenseEnabled(Boolean(data.adsenseEnabled));
+        setAdsensePublisherId(String(data.adsensePublisherId || ""));
+        setAdsenseHomeSlot(String(data.adsenseHomeSlot || ""));
+        setAdsenseShopSlot(String(data.adsenseShopSlot || ""));
+        setAdsenseProductSlot(String(data.adsenseProductSlot || ""));
         setIsLoading(false);
       })
       .catch((err) => {
@@ -462,6 +483,28 @@ export default function AdminSettings() {
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
+    const normalizedPubId = normalizeAdSensePublisherId(adsensePublisherId);
+    if (normalizedPubId && !isValidAdSensePublisherId(normalizedPubId)) {
+      toast.error("Invalid AdSense Publisher ID. Format must be ca-pub-XXXXXXXXXXXXXXXX (16 digits).");
+      setActiveTab("adsense");
+      return;
+    }
+
+    const cleanHomeSlot = adsenseHomeSlot.trim();
+    const cleanShopSlot = adsenseShopSlot.trim();
+    const cleanProductSlot = adsenseProductSlot.trim();
+
+    if (
+      (cleanHomeSlot && !isValidAdSenseSlotId(cleanHomeSlot)) ||
+      (cleanShopSlot && !isValidAdSenseSlotId(cleanShopSlot)) ||
+      (cleanProductSlot && !isValidAdSenseSlotId(cleanProductSlot))
+    ) {
+      toast.error("AdSense Ad Slot IDs must contain only digits (6–20 digits).");
+      setActiveTab("adsense");
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -484,10 +527,18 @@ export default function AdminSettings() {
           paymentMethods,
           codEnabled,
           deliveryCharge: Math.max(0, Number(deliveryCharge) || 0),
+          adsenseEnabled,
+          adsensePublisherId: normalizedPubId,
+          adsenseHomeSlot: cleanHomeSlot,
+          adsenseShopSlot: cleanShopSlot,
+          adsenseProductSlot: cleanProductSlot,
         }),
       });
 
       if (res.ok) {
+        if (normalizedPubId !== adsensePublisherId) {
+          setAdsensePublisherId(normalizedPubId);
+        }
         toast.success("Settings saved");
       } else {
         const errorData = await res.json().catch(() => null);
@@ -536,7 +587,12 @@ export default function AdminSettings() {
     { id: "header", label: "Header" },
     { id: "footer", label: "Footer" },
     { id: "social", label: "Social" },
+    { id: "adsense", label: "AdSense" },
   ] as const;
+
+  const normalizedAdSenseId = normalizeAdSensePublisherId(adsensePublisherId);
+  const isPubIdValid = isValidAdSensePublisherId(normalizedAdSenseId);
+  const adsTxtPreview = toAdsTxtLine(normalizedAdSenseId);
 
   return (
     <form onSubmit={handleSave} className="w-full space-y-6 pb-12">
@@ -919,6 +975,157 @@ export default function AdminSettings() {
       {/* TAB 4: SOCIAL */}
       {activeTab === "social" && (
         <SocialMediaEditor items={socialLinks} setItems={setSocialLinks} />
+      )}
+
+      {/* TAB 5: GOOGLE ADSENSE */}
+      {activeTab === "adsense" && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl border border-gray-200/80 divide-y divide-gray-100">
+            {/* Enable AdSense Toggle */}
+            <div className="px-5 py-4 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-gray-950">Enable Google AdSense</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Loads the AdSense verification script and ads on public storefront pages.
+                </p>
+              </div>
+              <Switch
+                checked={adsenseEnabled}
+                onChange={() => setAdsenseEnabled((prev) => !prev)}
+              />
+            </div>
+
+            {/* Publisher ID */}
+            <div className="p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-gray-700">
+                  Google AdSense Publisher ID
+                </label>
+                {adsensePublisherId.trim() !== "" && (
+                  isPubIdValid ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <CheckCircle2 size={12} /> Valid format
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                      <AlertCircle size={12} /> Must be ca-pub- + 16 digits
+                    </span>
+                  )
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={adsensePublisherId}
+                onChange={(e) => setAdsensePublisherId(e.target.value)}
+                placeholder="ca-pub-1234567890123456"
+                className={cn(INPUT, "font-mono")}
+              />
+              <p className="text-xs text-gray-500">
+                Find this in Google AdSense &rarr; Account &rarr; Account information. Saving a valid ID automatically activates your{" "}
+                <code className="text-[11px] bg-gray-100 px-1.5 py-0.5 rounded">/ads.txt</code> file and{" "}
+                <code className="text-[11px] bg-gray-100 px-1.5 py-0.5 rounded">google-adsense-account</code> meta tag.
+              </p>
+            </div>
+
+            {/* Dynamic ads.txt Preview */}
+            <div className="p-5 space-y-2.5 bg-gray-50/50">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-gray-900">
+                  Dynamic /ads.txt Preview
+                </span>
+                <a
+                  href="/ads.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-black underline underline-offset-2"
+                >
+                  Open /ads.txt <ExternalLink size={12} />
+                </a>
+              </div>
+              <pre className="w-full overflow-x-auto px-3.5 py-2.5 rounded-xl bg-white border border-gray-200 text-xs font-mono text-gray-800">
+                {adsTxtPreview || "# Enter a valid ca-pub-XXXXXXXXXXXXXXXX ID and click Save Changes"}
+              </pre>
+            </div>
+          </div>
+
+          {/* Optional Manual Ad Slot IDs */}
+          <div className="bg-white rounded-2xl border border-gray-200/80">
+            <div className="px-5 py-3.5 border-b border-gray-100">
+              <h2 className="text-sm font-semibold text-gray-950">
+                Manual Ad Unit Slots (Optional)
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Leave blank to rely solely on Google Auto Ads. Paste numeric Ad Unit IDs (from AdSense &rarr; Ads &rarr; By ad unit) to show responsive display banners in clean storefront locations.
+              </p>
+            </div>
+            <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-gray-700">
+                  Home Page Banner Slot ID
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={adsenseHomeSlot}
+                  onChange={(e) => setAdsenseHomeSlot(e.target.value)}
+                  placeholder="e.g. 1234567890"
+                  className={cn(INPUT, "font-mono")}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-gray-700">
+                  Shop Page Banner Slot ID
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={adsenseShopSlot}
+                  onChange={(e) => setAdsenseShopSlot(e.target.value)}
+                  placeholder="e.g. 2345678901"
+                  className={cn(INPUT, "font-mono")}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-gray-700">
+                  Product Page Banner Slot ID
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={adsenseProductSlot}
+                  onChange={(e) => setAdsenseProductSlot(e.target.value)}
+                  placeholder="e.g. 3456789012"
+                  className={cn(INPUT, "font-mono")}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Policy Guard Notice */}
+          <div className="rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-black text-white flex items-center justify-center shrink-0 mt-0.5">
+              <ShieldCheck size={16} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-gray-900">
+                Built-in AdSense Policy Protection
+              </p>
+              <p className="text-xs text-gray-600 leading-relaxed">
+                Ads and AdSense scripts are automatically disabled on{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/admin</code>,{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/login</code>,{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/register</code>,{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/cart</code>,{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/checkout</code>, and{" "}
+                <code className="text-[11px] bg-white px-1 py-0.5 rounded border border-gray-200">/account</code>{" "}
+                to protect conversions and prevent invalid-traffic violations.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Media Library Picker Modal */}

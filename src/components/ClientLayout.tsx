@@ -14,6 +14,7 @@ import NavigationObserver from "@/components/NavigationObserver";
 import PremiumLoader from "@/components/PremiumLoader";
 import PushNotificationManager from "@/components/PushNotificationManager";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
+import AdSenseManager from "@/components/AdSenseManager";
 
 /**
  * Global client-only UI (toasts, mobile nav, route loader, push manager).
@@ -61,6 +62,7 @@ export default function ClientLayout() {
         {isLoading && <PremiumLoader />}
       </AnimatePresence>
       <PushNotificationManager />
+      <AdSenseManager />
       <Toaster
         position="top-center"
         expand={false}

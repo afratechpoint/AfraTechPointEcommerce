@@ -4,6 +4,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { storage } from "@/lib/storage";
 import { isSafeUrlOrRelativePath } from "@/lib/security/validation";
+import {
+  isValidAdSensePublisherId,
+  isValidAdSenseSlotId,
+  normalizeAdSensePublisherId,
+} from "@/lib/adsense";
 import { getClientIp, logSecurityEvent } from "@/lib/security/audit-log";
 import { revalidatePath } from "next/cache";
 
@@ -20,6 +25,11 @@ const defaultSettings = {
   announcementText:
     "Welcome to Afra Tech Point! Experience premium tech and exceptional service. Shop now.",
   announcementActive: false,
+  adsenseEnabled: false,
+  adsensePublisherId: "",
+  adsenseHomeSlot: "",
+  adsenseShopSlot: "",
+  adsenseProductSlot: "",
   businessHours: "Daily: 10:00 AM - 10:00 PM",
   navLinks: [{ id: "1", label: "Home", href: "/" }],
   banners: [],
@@ -62,6 +72,35 @@ const settingsUpdateSchema = z
     currencySymbol: z.string().trim().max(10).optional(),
     announcementText: z.string().trim().max(300).optional(),
     announcementActive: z.boolean().optional(),
+    adsenseEnabled: z.boolean().optional(),
+    adsensePublisherId: z
+      .string()
+      .trim()
+      .max(40)
+      .transform((v) => normalizeAdSensePublisherId(v))
+      .refine(
+        (v) => !v || isValidAdSensePublisherId(v),
+        "Invalid AdSense Publisher ID. Expected format: ca-pub-XXXXXXXXXXXXXXXX (16 digits)."
+      )
+      .optional(),
+    adsenseHomeSlot: z
+      .string()
+      .trim()
+      .max(24)
+      .refine((v) => !v || isValidAdSenseSlotId(v), "Invalid Home Ad Slot ID. Use 6–20 digits only.")
+      .optional(),
+    adsenseShopSlot: z
+      .string()
+      .trim()
+      .max(24)
+      .refine((v) => !v || isValidAdSenseSlotId(v), "Invalid Shop Ad Slot ID. Use 6–20 digits only.")
+      .optional(),
+    adsenseProductSlot: z
+      .string()
+      .trim()
+      .max(24)
+      .refine((v) => !v || isValidAdSenseSlotId(v), "Invalid Product Ad Slot ID. Use 6–20 digits only.")
+      .optional(),
     businessHours: z.string().trim().max(120).optional(),
     codEnabled: z.boolean().optional(),
     deliveryCharge: z.number().nonnegative().max(100_000).optional(),
@@ -207,6 +246,8 @@ export async function PUT(request: NextRequest) {
     try {
       revalidatePath("/");
       revalidatePath("/contact");
+      revalidatePath("/privacy");
+      revalidatePath("/ads.txt");
     } catch {}
 
     return NextResponse.json(updatedSettings);
