@@ -47,6 +47,9 @@ import {
 } from "@/app/api/products/[id]/route";
 import { PUT as putSettings } from "@/app/api/settings/route";
 import { GET as getAdsTxt } from "@/app/ads.txt/route";
+import { GET as getLlmsTxt } from "@/app/llms.txt/route";
+import { GET as getLlmsFullTxt } from "@/app/llms-full.txt/route";
+import robots from "@/app/robots";
 import { isAdSenseAllowedPath } from "@/lib/adsense";
 import { POST as postUpload } from "@/app/api/upload/route";
 import { POST as postSteadfastWebhook } from "@/app/api/webhooks/steadfast/route";
@@ -1891,5 +1894,39 @@ describe("Afra Tech Point — End-to-End Security Regression Suite", () => {
     for (const allowed of ["/", "/shop", "/shop/prod_123", "/privacy", "/terms", "/about", "/contact"]) {
       assert.equal(isAdSenseAllowedPath(allowed), true, `Expected ${allowed} to be allowed`);
     }
+  });
+
+  it("20. Serves dynamic /llms.txt & /llms-full.txt without leaking digital secrets, and welcomes AI crawlers in robots.txt", async () => {
+    const [llmsRes, llmsFullRes] = await Promise.all([getLlmsTxt(), getLlmsFullTxt()]);
+    assert.equal(llmsRes.status, 200);
+    assert.equal(llmsFullRes.status, 200);
+    assert.match(llmsRes.headers.get("content-type") || "", /^text\/markdown/i);
+    assert.match(llmsFullRes.headers.get("content-type") || "", /^text\/markdown/i);
+
+    const llmsBody = await llmsRes.text();
+    const llmsFullBody = await llmsFullRes.text();
+
+    // Includes store metadata, catalog links, and FAQs
+    assert.match(llmsBody, /# Afra Tech Point/);
+    assert.match(llmsBody, /\/shop\/prod_win_key/);
+    assert.match(llmsFullBody, /## Frequently Asked Questions/);
+    assert.match(llmsFullBody, /## Complete Product Catalog/);
+
+    // MUST NEVER leak secret license keys or account credentials from virtualConfig pools
+    assert.equal(llmsBody.includes("WIN11-SECRET-KEY"), false);
+    assert.equal(llmsFullBody.includes("WIN11-SECRET-KEY"), false);
+    assert.equal(llmsFullBody.includes("licensePool"), false);
+    assert.equal(llmsFullBody.includes("credentialPool"), false);
+
+    // robots.txt explicitly welcomes AI Search crawlers while keeping private areas disallowed
+    const robotsConfig = robots();
+    const rules = Array.isArray(robotsConfig.rules) ? robotsConfig.rules : [robotsConfig.rules];
+    const agents = rules.map((r) => r.userAgent);
+    for (const bot of ["OAI-SearchBot", "PerplexityBot", "ClaudeBot", "Google-Extended", "Bingbot", "Mediapartners-Google"]) {
+      assert.equal(agents.includes(bot), true, `Expected ${bot} in robots.txt`);
+    }
+    const oaiRule = rules.find((r) => r.userAgent === "OAI-SearchBot");
+    assert.equal(oaiRule?.allow, "/");
+    assert.equal(Array.isArray(oaiRule?.disallow) && oaiRule.disallow.includes("/admin/"), true);
   });
 });

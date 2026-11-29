@@ -166,6 +166,12 @@ export default function RootLayout({
         />
         <link rel="preconnect" href="https://ik.imagekit.io" />
         <link rel="dns-prefetch" href="https://ik.imagekit.io" />
+        <link
+          rel="alternate"
+          type="text/markdown"
+          href="/llms.txt"
+          title="Afra Tech Point — LLMs Store Directory"
+        />
         
         {/* Preload the logo — very high priority */}
         {settings.logoUrl && (

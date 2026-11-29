@@ -248,6 +248,8 @@ export async function PUT(request: NextRequest) {
       revalidatePath("/contact");
       revalidatePath("/privacy");
       revalidatePath("/ads.txt");
+      revalidatePath("/llms.txt");
+      revalidatePath("/llms-full.txt");
     } catch {}
 
     return NextResponse.json(updatedSettings);

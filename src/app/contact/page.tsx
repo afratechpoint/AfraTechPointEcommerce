@@ -13,26 +13,7 @@ import Footer from "@/components/Footer";
 import Navbar from "@/components/Navbar";
 import { useUI } from "@/lib/ui";
 import { useSettings } from "@/components/SettingsProvider";
-
-// Mock FAQ Data
-const FAQS = [
-  {
-    q: "How long does shipping usually take?",
-    a: "Our standard delivery takes 2-3 business days within Dhaka, and 3-5 days outside Dhaka. You will receive a tracking link as soon as your order ships."
-  },
-  {
-    q: "What is your return policy?",
-    a: "We offer a hassle-free 7-day return policy for unused items in their original packaging. Please contact our support team to initiate a return request."
-  },
-  {
-    q: "Do you offer international shipping?",
-    a: "Currently, we only operate within Bangladesh, but we are actively working on expanding our delivery network internationally."
-  },
-  {
-    q: "How can I track my order?",
-    a: "You can track your order directly from your account page under the 'Orders' tab, or by clicking the tracking link sent to your email."
-  }
-];
+import { STORE_FAQS as FAQS } from "@/lib/llms-txt";
 
 export default function PremiumContactPage() {
     const settings = useSettings();

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service & Policies | Afra Tech Point",
+  title: "Terms of Service & Policies",
   description:
     "Read the terms of service, warranty, replacement and delivery policies of Afra Tech Point.",
   alternates: {

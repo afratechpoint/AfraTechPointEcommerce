@@ -8,6 +8,9 @@ export const dynamic = "force-dynamic";
 import React from "react";
 import type { Metadata } from "next";
 import { storage } from "@/lib/storage";
+import { isProductOutOfStock, sanitizePublicProduct } from "@/lib/inventory";
+import { getAppUrl } from "@/lib/app-url";
+import { safeJsonLdStringify } from "@/lib/security/validation";
 import {
   getEnvAdSensePublisherId,
   isValidAdSensePublisherId,
@@ -46,27 +49,117 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  // Fetch settings server-side.
+  const shopUrl = getAppUrl();
+  let settings: any = {};
   let banners: any[] = [];
+  let publicProducts: any[] = [];
   let adsenseEnabled = false;
   let adsensePublisherId = "";
+
   try {
-    const settings = await storage.getSettings();
-    banners = (settings as any)?.banners ?? [];
-    adsenseEnabled = Boolean((settings as any)?.adsenseEnabled);
-    const normalized = normalizeAdSensePublisherId(
-      (settings as any)?.adsensePublisherId
-    );
+    const [rawSettings, rawProducts] = await Promise.all([
+      storage.getSettings(),
+      storage.getProducts(),
+    ]);
+    settings = rawSettings || {};
+    banners = settings?.banners ?? [];
+    adsenseEnabled = Boolean(settings?.adsenseEnabled);
+    const normalized = normalizeAdSensePublisherId(settings?.adsensePublisherId);
     adsensePublisherId = isValidAdSensePublisherId(normalized)
       ? normalized
       : getEnvAdSensePublisherId();
+
+    if (Array.isArray(rawProducts)) {
+      publicProducts = JSON.parse(
+        JSON.stringify(rawProducts.map((p: any) => sanitizePublicProduct(p)))
+      );
+    }
   } catch {
     banners = [];
+    publicProducts = [];
     adsensePublisherId = getEnvAdSensePublisherId();
   }
 
   const showSsrAdSenseScript =
     adsenseEnabled && isValidAdSensePublisherId(adsensePublisherId);
+
+  const sameAs = Array.isArray(settings?.socialLinks)
+    ? settings.socialLinks
+        .map((s: any) => String(s?.url || "").trim())
+        .filter((u: string) => /^https?:\/\//i.test(u))
+    : [];
+
+  const logoRaw = String(settings?.logoUrl || "/logo.png");
+  const logoAbs = logoRaw.startsWith("http")
+    ? logoRaw
+    : `${shopUrl}${logoRaw.startsWith("/") ? "" : "/"}${logoRaw}`;
+
+  const homeStructuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": "OnlineStore",
+      name: settings?.storeName || "Afra Tech Point",
+      alternateName: ["AfraTechPoint", "আফরা টেক পয়েন্ট"],
+      url: shopUrl,
+      logo: logoAbs,
+      description:
+        settings?.shortDescription ||
+        "Bangladesh's trusted online tech and gadget shop for authentic smartwatches, wireless earbuds, power banks, accessories, and instant digital products.",
+      email: settings?.contactEmail || "afratechpoint@gmail.com",
+      telephone: settings?.contactPhone || "+880 1974-722102",
+      address: {
+        "@type": "PostalAddress",
+        addressCountry: "BD",
+        addressLocality: "Dhaka",
+        streetAddress: settings?.contactAddress || "Dhaka, Bangladesh",
+      },
+      areaServed: {
+        "@type": "Country",
+        name: "Bangladesh",
+      },
+      currenciesAccepted: "BDT",
+      paymentAccepted: "Cash on Delivery, bKash, Nagad, Rocket",
+      ...(sameAs.length > 0 ? { sameAs } : {}),
+    },
+    ...(publicProducts.length > 0
+      ? [
+          {
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            name: `${settings?.storeName || "Afra Tech Point"} Featured Products`,
+            numberOfItems: publicProducts.length,
+            itemListElement: publicProducts.slice(0, 40).map((p: any, idx: number) => {
+              const price = Number(p.salePrice || p.regularPrice || p.price || 0);
+              const img = p.image
+                ? String(p.image).startsWith("http")
+                  ? p.image
+                  : `${shopUrl}${String(p.image).startsWith("/") ? "" : "/"}${p.image}`
+                : logoAbs;
+              return {
+                "@type": "ListItem",
+                position: idx + 1,
+                url: `${shopUrl}/shop/${p.id}`,
+                item: {
+                  "@type": "Product",
+                  name: p.name,
+                  image: img,
+                  url: `${shopUrl}/shop/${p.id}`,
+                  category: p.category || "Tech Gadgets",
+                  offers: {
+                    "@type": "Offer",
+                    priceCurrency: "BDT",
+                    price,
+                    availability: isProductOutOfStock(p)
+                      ? "https://schema.org/OutOfStock"
+                      : "https://schema.org/InStock",
+                  },
+                },
+              };
+            }),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col w-full min-h-screen">
@@ -79,6 +172,13 @@ export default async function Home() {
           crossOrigin="anonymous"
         />
       )}
+
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLdStringify(homeStructuredData),
+        }}
+      />
 
       {/* Semantic H1 for search engines & accessibility */}
       <h1 className="sr-only">
@@ -97,7 +197,7 @@ export default async function Home() {
 
       {/* Full Catalog Section */}
       <section className="w-full mt-4 md:mt-8">
-        <ProductGrid />
+        <ProductGrid initialProducts={publicProducts} />
       </section>
 
       {/* Optional Manual Home AdSense Slot (renders nothing unless configured) */}

@@ -28,9 +28,14 @@ interface Product {
   variants?: any[];
 }
 
-export default function ProductGrid() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export default function ProductGrid({
+  initialProducts,
+}: {
+  initialProducts?: Product[];
+} = {}) {
+  const hasInitial = Array.isArray(initialProducts);
+  const [products, setProducts] = useState<Product[]>(hasInitial ? initialProducts : []);
+  const [isLoading, setIsLoading] = useState(!hasInitial);
   const [filter, setFilter] = useState('All');
   const { addItem } = useCart();
   const settings = useSettings();
@@ -46,8 +51,10 @@ export default function ProductGrid() {
   }, []);
 
   useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    if (!hasInitial) {
+      fetchProducts();
+    }
+  }, [fetchProducts, hasInitial]);
 
   useRealtime("products", fetchProducts);
 

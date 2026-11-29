@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (!imageUrl) imageUrl = `${SHOP_URL}/logo.png`;
 
     return {
-      title: `${title} | ${siteName}`,
+      title,
       description,
       keywords: [
         title,
@@ -93,7 +93,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     console.error("[generateMetadata] Error:", err);
     // Fallback metadata if product lookup fails
     return {
-      title: "Product | Afra Tech Point",
+      title: "Product",
       description: "Shop electronics at Afra Tech Point.",
       alternates: {
         canonical: `${SHOP_URL}/shop/${id}`,
@@ -110,10 +110,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductDetailPage({ params }: Props) {
   const { id } = await params;
   let product: any = null;
+  let settings: any = {};
+  let reviewsList: any[] = [];
   try {
-    product = await storage.getProductById(id);
+    const [rawProduct, rawSettings] = await Promise.all([
+      storage.getProductById(id),
+      storage.getSettings().catch(() => ({})),
+    ]);
+    product = rawProduct;
+    settings = rawSettings || {};
     if (product) {
       const reviewStats = await storage.getProductReviews(id);
+      reviewsList = Array.isArray(reviewStats.reviews) ? reviewStats.reviews : [];
       product = {
         ...product,
         rating: reviewStats.averageRating,
@@ -130,6 +138,9 @@ export default async function ProductDetailPage({ params }: Props) {
   if (product) {
     const price = product.salePrice ?? product.regularPrice ?? product.price ?? 0;
     const isOutOfStock = isProductOutOfStock(product);
+    const isDigital = product.productKind === "virtual";
+    const deliveryCharge = Math.max(0, Number(settings?.deliveryCharge || 0));
+
     let mainImage = product.image || `${SHOP_URL}/logo.png`;
     if (mainImage && !mainImage.startsWith("http")) {
       mainImage = `${SHOP_URL}${mainImage.startsWith("/") ? "" : "/"}${mainImage}`;
@@ -145,6 +156,38 @@ export default async function ProductDetailPage({ params }: Props) {
       });
     }
 
+    const additionalProperty = Array.isArray(product.specifications)
+      ? product.specifications
+          .filter((s: any) => s?.label && s?.value)
+          .slice(0, 30)
+          .map((s: any) => ({
+            "@type": "PropertyValue",
+            name: String(s.label).trim(),
+            value: String(s.value).trim(),
+          }))
+      : [];
+
+    const structuredReviews = reviewsList
+      .filter((r: any) => r?.comment && Number(r?.rating) >= 1)
+      .slice(0, 10)
+      .map((r: any) => ({
+        "@type": "Review",
+        author: {
+          "@type": "Person",
+          name: String(r.userName || "Verified Customer"),
+        },
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue: Number(r.rating),
+          bestRating: 5,
+          worstRating: 1,
+        },
+        reviewBody: String(r.comment),
+        ...(r.createdAt
+          ? { datePublished: String(r.createdAt).split("T")[0] }
+          : {}),
+      }));
+
     jsonLd = {
       "@context": "https://schema.org",
       "@type": "Product",
@@ -152,10 +195,12 @@ export default async function ProductDetailPage({ params }: Props) {
       image: allImages,
       description: product.description || `Buy ${product.name} at Afra Tech Point Bangladesh.`,
       sku: product.id,
+      category: product.category || "Tech Gadgets",
       brand: {
         "@type": "Brand",
         name: product.brand || "Afra Tech Point",
       },
+      ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
       offers: {
         "@type": "Offer",
         url: `${SHOP_URL}/shop/${id}`,
@@ -166,8 +211,55 @@ export default async function ProductDetailPage({ params }: Props) {
         availability: isOutOfStock ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
         seller: {
           "@type": "Organization",
-          name: "Afra Tech Point",
+          name: settings?.storeName || "Afra Tech Point",
         },
+        ...(!isDigital
+          ? {
+              shippingDetails: {
+                "@type": "OfferShippingDetails",
+                shippingRate: {
+                  "@type": "MonetaryAmount",
+                  value: deliveryCharge,
+                  currency: "BDT",
+                },
+                shippingDestination: {
+                  "@type": "DefinedRegion",
+                  addressCountry: "BD",
+                },
+                deliveryTime: {
+                  "@type": "ShippingDeliveryTime",
+                  handlingTime: {
+                    "@type": "QuantitativeValue",
+                    minValue: 0,
+                    maxValue: 1,
+                    unitCode: "DAY",
+                  },
+                  transitTime: {
+                    "@type": "QuantitativeValue",
+                    minValue: 1,
+                    maxValue: 3,
+                    unitCode: "DAY",
+                  },
+                },
+              },
+              hasMerchantReturnPolicy: {
+                "@type": "MerchantReturnPolicy",
+                applicableCountry: "BD",
+                returnPolicyCategory:
+                  "https://schema.org/MerchantReturnFiniteReturnWindow",
+                merchantReturnDays: 7,
+                returnMethod: "https://schema.org/ReturnByMail",
+                returnFees: "https://schema.org/FreeReturn",
+              },
+            }
+          : {
+              hasMerchantReturnPolicy: {
+                "@type": "MerchantReturnPolicy",
+                applicableCountry: "BD",
+                returnPolicyCategory:
+                  "https://schema.org/MerchantReturnNotPermitted",
+              },
+            }),
       },
       ...(Number(product.reviewCount) > 0 && Number(product.rating) > 0
         ? {
@@ -180,6 +272,7 @@ export default async function ProductDetailPage({ params }: Props) {
             },
           }
         : {}),
+      ...(structuredReviews.length > 0 ? { review: structuredReviews } : {}),
     };
 
     breadcrumbLd = {
