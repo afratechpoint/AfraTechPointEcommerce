@@ -16,8 +16,8 @@ export const metadata: Metadata = {
   description: "Manage Afra Tech Point orders, products, inventory, and customers.",
   manifest: "/api/manifest/admin",
   icons: {
-    icon: "/icons/admin-icon-192.png",
-    apple: "/icons/admin-icon-192.png",
+    icon: "/icons/admin-icon-192.png?v=2",
+    apple: "/icons/admin-icon-192.png?v=2",
   },
   appleWebApp: {
     capable: true,

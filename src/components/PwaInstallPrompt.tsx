@@ -32,7 +32,7 @@ function PwaManualGuideModal({
 }: PwaInstallModalProps) {
   const isAdmin = app === "admin";
   const appName = isAdmin ? "Afra Tech Admin" : "Afra Tech Point";
-  const iconSrc = isAdmin ? "/icons/admin-icon-192.png" : "/icons/shop-icon-192.png";
+  const iconSrc = isAdmin ? "/icons/admin-icon-192.png?v=2" : "/icons/shop-icon-192.png";
 
   return (
     <AnimatePresence>
@@ -278,7 +278,7 @@ export function PwaInstallPrompt({ app }: { app: PwaAppKind }) {
   if (!isInstallableNow) return null;
 
   const isAdmin = app === "admin";
-  const iconSrc = isAdmin ? "/icons/admin-icon-192.png" : "/icons/shop-icon-192.png";
+  const iconSrc = isAdmin ? "/icons/admin-icon-192.png?v=2" : "/icons/shop-icon-192.png";
 
   return (
     <>

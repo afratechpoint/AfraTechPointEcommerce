@@ -127,7 +127,7 @@ export function usePwaInstall(app: PwaAppKind) {
 
     // Keep <link rel="manifest"> and apple-touch-icon synced on SPA navigation
     const desiredManifest = app === "admin" ? "/api/manifest/admin" : "/api/manifest/shop";
-    const desiredIcon = app === "admin" ? "/icons/admin-icon-192.png" : "/icons/shop-icon-192.png";
+    const desiredIcon = app === "admin" ? "/icons/admin-icon-192.png?v=2" : "/icons/shop-icon-192.png";
 
     let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!manifestLink) {

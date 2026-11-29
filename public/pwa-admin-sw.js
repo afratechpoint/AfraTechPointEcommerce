@@ -1,7 +1,7 @@
-const CACHE_NAME = "afra-admin-assets-v1";
+const CACHE_NAME = "afra-admin-assets-v2";
 const STATIC_ASSETS = [
-  "/icons/admin-icon-192.png",
-  "/icons/admin-icon-512.png",
+  "/icons/admin-icon-192.png?v=2",
+  "/icons/admin-icon-512.png?v=2",
 ];
 
 const OFFLINE_HTML = `<!DOCTYPE html>
@@ -58,7 +58,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (STATIC_ASSETS.includes(url.pathname)) {
+  if (STATIC_ASSETS.includes(url.pathname + url.search)) {
     event.respondWith(
       caches.match(req).then((cached) => cached || fetch(req))
     );
