@@ -30,7 +30,13 @@ import PremiumLoader from "@/components/PremiumLoader";
 import { useRealtime } from "@/lib/realtime-client";
 import { cn } from "@/lib/utils";
 
-type Tab = "orders" | "profile" | "notifications" | "devices";
+type Tab = "orders" | "account" | "notifications";
+
+function resolveAccountTab(raw: string | null): Tab {
+  if (raw === "notifications") return "notifications";
+  if (raw === "account" || raw === "profile" || raw === "devices") return "account";
+  return "orders";
+}
 
 interface AccountNotification {
   id: string;
@@ -148,25 +154,12 @@ function AccountContent() {
   const searchParams = useSearchParams();
   const settings = useSettings();
 
-  const urlTab = searchParams.get("tab") as Tab | null;
-  const [tab, setTab] = useState<Tab>(
-    urlTab === "profile" ||
-      urlTab === "notifications" ||
-      urlTab === "orders" ||
-      urlTab === "devices"
-      ? urlTab
-      : "orders"
-  );
-  const [activeDevicesCount, setActiveDevicesCount] = useState<number>(0);
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState<Tab>(resolveAccountTab(urlTab));
 
   useEffect(() => {
-    if (
-      urlTab === "profile" ||
-      urlTab === "notifications" ||
-      urlTab === "orders" ||
-      urlTab === "devices"
-    ) {
-      setTab(urlTab);
+    if (urlTab) {
+      setTab(resolveAccountTab(urlTab));
     }
   }, [urlTab]);
 
@@ -599,17 +592,12 @@ function AccountContent() {
           {(
             [
               { id: "orders", label: "Orders", badge: orders.length > 0 ? orders.length : undefined },
-              { id: "profile", label: "Profile" },
+              { id: "account", label: "Account" },
               {
                 id: "notifications",
                 label: "Notifications",
                 badge: unreadNotifsCount > 0 ? unreadNotifsCount : undefined,
                 alert: unreadNotifsCount > 0,
-              },
-              {
-                id: "devices",
-                label: "Login Activity",
-                badge: activeDevicesCount > 1 ? activeDevicesCount : undefined,
               },
             ] as { id: Tab; label: string; badge?: number; alert?: boolean }[]
           ).map((item) => {
@@ -779,8 +767,9 @@ function AccountContent() {
           </div>
         )}
 
-        {/* ══ TAB 2: PROFILE ═════════════════════════════════════════════════ */}
-        {tab === "profile" && (
+        {/* ══ TAB 2: ACCOUNT (PERSONAL INFO + LOGIN ACTIVITY) ═══════════════ */}
+        {tab === "account" && (
+          <div className="space-y-6">
           <div className="border border-gray-200 rounded-2xl p-5 sm:p-7 bg-white">
             <div className="flex items-center justify-between gap-4 pb-5 mb-6 border-b border-gray-100">
               <div>
@@ -946,6 +935,9 @@ function AccountContent() {
                 </div>
               </div>
             )}
+          </div>
+
+          <LoginActivityPanel />
           </div>
         )}
 
@@ -1115,11 +1107,6 @@ function AccountContent() {
               </div>
             )}
           </div>
-        )}
-
-        {/* ══ TAB 4: LOGIN ACTIVITY / DEVICES ═══════════════════════════════ */}
-        {tab === "devices" && (
-          <LoginActivityPanel onActiveCountChange={setActiveDevicesCount} />
         )}
       </main>
 
