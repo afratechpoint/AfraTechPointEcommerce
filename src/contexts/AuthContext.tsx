@@ -234,6 +234,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!current || typeof window === "undefined") {
       return { ok: false, error: "Please sign in first." };
     }
+    if (!window.isSecureContext) {
+      return {
+        ok: false,
+        error: "Location permission requires HTTPS. Please open afratechpoint.shop to verify exact location.",
+      };
+    }
     if (!("geolocation" in navigator)) {
       return { ok: false, error: "Location access is not supported on this browser." };
     }
@@ -241,24 +247,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const sessionId = getOrCreateDeviceSessionId(current.uid);
     if (!sessionId) return { ok: false, error: "Unable to identify this device." };
 
-    const coords = await new Promise<{ lat: number; lon: number } | { err: string }>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-        (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            resolve({ err: "Location permission was denied. Please allow location access in browser settings." });
-          } else if (err.code === err.TIMEOUT) {
-            resolve({ err: "Location request timed out. Please try again." });
-          } else {
-            resolve({ err: "Could not read your device location right now." });
+    const requestPosition = (highAccuracy: boolean) =>
+      new Promise<{ lat: number; lon: number } | { code: number; msg: string }>((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+          (err) => resolve({ code: err.code, msg: err.message || "" }),
+          {
+            enableHighAccuracy: highAccuracy,
+            timeout: highAccuracy ? 10000 : 12000,
+            maximumAge: 60 * 1000,
           }
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-      );
-    });
+        );
+      });
 
-    if ("err" in coords) {
-      return { ok: false, error: coords.err };
+    // Call getCurrentPosition synchronously inside user click so iOS/Android/Desktop show the native prompt!
+    let coords = await requestPosition(true);
+
+    // Desktop PCs without GPS hardware sometimes fail highAccuracy -> fall back to Wi-Fi/network location
+    if ("code" in coords && coords.code !== 1) {
+      coords = await requestPosition(false);
+    }
+
+    if ("code" in coords) {
+      if (coords.code === 1) {
+        return {
+          ok: false,
+          error:
+            "Location permission is blocked. Tap the lock/settings icon in your browser address bar → Location → Allow, then try again.",
+        };
+      }
+      if (coords.code === 3) {
+        return { ok: false, error: "Location request timed out. Please turn on device GPS/Location and try again." };
+      }
+      return { ok: false, error: "Could not detect your device location. Please ensure device Location is turned on." };
     }
 
     try {

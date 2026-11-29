@@ -437,7 +437,7 @@ export default function LoginActivityPanel({
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
                         <p className="text-[11px] text-gray-400">
                           Signed in {formatFullDateTime(session.createdAt)}
                         </p>
@@ -446,17 +446,22 @@ export default function LoginActivityPanel({
                             type="button"
                             onClick={handleVerifyExactLocation}
                             disabled={locatingExact}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-700 hover:text-black underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                            className={cn(
+                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50",
+                              session.locationSource === "gps"
+                                ? "border-gray-200 bg-white text-gray-600 hover:border-black hover:text-black"
+                                : "border-black bg-black text-white hover:bg-gray-800"
+                            )}
                           >
                             <LocateFixed
-                              size={11}
+                              size={12}
                               className={locatingExact ? "animate-spin" : ""}
                             />
                             {locatingExact
-                              ? "Updating location..."
+                              ? "Detecting exact location..."
                               : session.locationSource === "gps"
-                              ? "Refresh exact location"
-                              : "Use exact GPS location"}
+                              ? "Update exact location"
+                              : "Allow exact location"}
                           </button>
                         )}
                       </div>

@@ -38,7 +38,7 @@ const nextConfig = {
         : []),
       {
         key: "Permissions-Policy",
-        value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+        value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()",
       },
       // Required for Firebase Google OAuth popup sign-in flow
       { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
