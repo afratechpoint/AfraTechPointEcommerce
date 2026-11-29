@@ -9,7 +9,6 @@ import {
   LocateFixed,
   Globe,
   Clock,
-  ShieldCheck,
   LogOut,
   RefreshCw,
   Trash2,
@@ -268,32 +267,27 @@ export default function LoginActivityPanel({
 
   return (
     <div className="space-y-6">
-      {/* ── Security Header Card ── */}
-      <div className="border border-gray-200 rounded-2xl p-5 sm:p-6 bg-white">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-gray-900 text-white flex items-center justify-center shrink-0 mt-0.5">
-              <ShieldCheck size={20} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-gray-900">
-                Where you&apos;re logged in
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5 leading-relaxed max-w-xl">
-                Review every device and location connected to your account. If you see an unfamiliar
-                device, log it out immediately.
-              </p>
-            </div>
+      {/* ── Active Devices List ── */}
+      <div className="border border-gray-200 rounded-2xl overflow-hidden bg-white">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Active Sessions ({activeSessions.length})
+            </p>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Live
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => fetchSessions(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:border-black hover:text-black transition-colors cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+              <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
               Refresh
             </button>
 
@@ -301,9 +295,9 @@ export default function LoginActivityPanel({
               <button
                 type="button"
                 onClick={() => setConfirmAllOpen(true)}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-red-200 bg-red-50/70 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-red-200 bg-red-50/70 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
               >
-                <LogOut size={13} />
+                <LogOut size={12} />
                 Log out other devices ({otherActiveSessions.length})
               </button>
             )}
@@ -312,7 +306,7 @@ export default function LoginActivityPanel({
 
         {/* Inline confirmation for logging out all other devices */}
         {confirmAllOpen && (
-          <div className="mt-4 pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-red-50/60 border border-red-100 rounded-xl p-3.5">
+          <div className="px-4 sm:px-5 py-3 border-b border-red-100 bg-red-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-red-700 font-medium">
               <AlertTriangle size={15} className="shrink-0" />
               <span>
@@ -344,19 +338,6 @@ export default function LoginActivityPanel({
             </div>
           </div>
         )}
-      </div>
-
-      {/* ── Active Devices List ── */}
-      <div className="border border-gray-200 rounded-2xl overflow-hidden bg-white">
-        <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between">
-          <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
-            Active Sessions ({activeSessions.length})
-          </p>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live protected
-          </span>
-        </div>
 
         {activeSessions.length === 0 ? (
           <div className="py-12 px-4 text-center">
